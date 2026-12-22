@@ -96,7 +96,7 @@
     if(youtubeImportRunning)return;
     if(!googleToken||googleTokenExpiresAt<=Date.now()){clearGoogleToken();requestYoutubeAuthorization('import');return}
     youtubeImportRunning=true;setYoutubeBusy(true);$('#youtubeProgressWrap').classList.add('active');$('#youtubeProgress').value=0;
-    let fetched=0,imported=0,refreshed=0,skipped=0,page=0,nextPageToken='',limitReached=false,totalHint=0;
+    let fetched=0,imported=0,refreshed=0,skipped=0,page=0,nextPageToken='',limitReached=false,totalHint=0;const positions=new Set(),reportedTotals=new Set();
     try{
       videos=await all();render();const seen=new Set(videos.map(v=>videoKey(v.url))),existingApiByKey=new Map(videos.filter(v=>v&&v.youtubeApiImportedAt).map(v=>[videoKey(v.url),v]));youtubeMessage('Préparation de l’import depuis la playlist LL…');
       while(fetched<YOUTUBE_MAX_ITEMS){
@@ -104,7 +104,7 @@
         const response=await fetch(`https://youtube.googleapis.com/youtube/v3/playlistItems?${params.toString()}`,{method:'GET',headers:{Authorization:`Bearer ${googleToken}`},cache:'no-store'});
         let payload;try{payload=await response.json()}catch{payload=null}
         if(!response.ok)throw new Error(youtubeApiFailureMessage(response.status,payload));
-        const apiItems=Array.isArray(payload?.items)?payload.items:[],remaining=Math.max(0,YOUTUBE_MAX_ITEMS-fetched),pageTruncated=apiItems.length>remaining,items=apiItems.slice(0,remaining);if(pageTruncated)limitReached=true;page++;totalHint=Number(payload?.pageInfo?.totalResults)||totalHint;
+        const apiItems=Array.isArray(payload?.items)?payload.items:[],remaining=Math.max(0,YOUTUBE_MAX_ITEMS-fetched),pageTruncated=apiItems.length>remaining,items=apiItems.slice(0,remaining);if(pageTruncated)limitReached=true;page++;totalHint=Number(payload?.pageInfo?.totalResults)||totalHint;if(Number.isFinite(Number(payload?.pageInfo?.totalResults)))reportedTotals.add(Number(payload.pageInfo.totalResults));for(const item of items){const p=item?.snippet?.position;if(Number.isSafeInteger(p)&&p>=0)positions.add(p)}
         const rows=[],updates=[],refreshedKeys=new Set();let invalid=0;for(const item of items){const videoId=String(item?.snippet?.resourceId?.videoId||'');if(!/^[A-Za-z0-9_-]{6,}$/.test(videoId)){invalid++;continue}const url=`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,key='youtube:'+videoId,addedAt=Date.parse(item?.snippet?.publishedAt||''),common={url,title:String(item?.snippet?.title||'').slice(0,160),platform:'youtube',created:Number.isFinite(addedAt)&&addedAt>0?addedAt:Date.now(),thumb:thumbFor(url,'youtube'),youtubeApiImportedAt:Date.now()};if(seen.has(key)){const old=existingApiByKey.get(key);if(old&&!refreshedKeys.has(key)){updates.push({...old,...common});refreshedKeys.add(key)}else skipped++;continue}seen.add(key);rows.push({id:crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random()}`,...common})}
         skipped+=invalid;
         if(rows.length||updates.length){await addBatch(rows);await putBatch(updates);imported+=rows.length;refreshed+=updates.length;videos=await all();render()}
@@ -117,7 +117,7 @@
       if(fetched===0)youtubeMessage('La playlist LL n’a retourné aucune vidéo. Vérifie les vidéos « J’aime » dans YouTube ou utilise le lien direct conservé sur cette page.');
       else if(limitReached)youtubeMessage(`Limite locale de 5 000 éléments atteinte : ${imported.toLocaleString('fr-FR')} ajoutés, ${refreshed.toLocaleString('fr-FR')} actualisés, ${skipped.toLocaleString('fr-FR')} doublons/éléments ignorés. La suite n’a pas été demandée ; une limite ou erreur de quota peut aussi empêcher l’import complet.`);
       else youtubeMessage(`Import terminé : ${imported.toLocaleString('fr-FR')} ajoutées, ${refreshed.toLocaleString('fr-FR')} actualisées, ${skipped.toLocaleString('fr-FR')} doublons/éléments ignorés sur ${fetched.toLocaleString('fr-FR')} lus.`);
-      if(fetched>0)$('#youtubeProgress').value=100;
+      if(fetched>0){$('#youtubeProgress').value=100;const pp=[...positions].sort((a,b)=>a-b),gaps=pp.length?pp[pp.length-1]-pp[0]+1-pp.length:0;youtubeMessage(ytStatus.textContent+` Diagnostic API : total(s) annoncé(s) ${[...reportedTotals].join(', ')||'non fourni'}, ${pp.length} positions distinctes${pp.length?`, de ${pp[0]} à ${pp[pp.length-1]}, ${gaps} position(s) non renvoyée(s) dans cet intervalle`:''}.`)}
     }catch(error){youtubeMessage(`${error&&error.message?error.message:'Erreur inattendue pendant l’import.'}${imported?` ${imported.toLocaleString('fr-FR')} ajoutées avant l’arrêt et conservées localement.`:''}`)}
     finally{youtubeImportRunning=false;setYoutubeBusy(false);if(oauthAction){ytConnectBtn.disabled=true;ytImportBtn.disabled=true} }
   }
