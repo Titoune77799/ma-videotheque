@@ -18,7 +18,7 @@
       <p class="updated">À propos de l’import YouTube dans Ma vidéothèque</p>
 
       <h2>Données utilisées</h2>
-      <p>Si tu choisis de connecter ton compte Google, l’application demande l’autorisation de lecture YouTube (« youtube.readonly »). Elle peut lire les vidéos de ta playlist « J’aime » ou d’une playlist accessible, notamment leur titre, leur identifiant et leur position. Les vidéos « À regarder plus tard » peuvent aussi être transférées depuis un relevé personnel effectué sur YouTube.</p>
+      <p>Si tu choisis de connecter ton compte Google, l’application demande l’autorisation de lecture YouTube (« youtube.readonly »). La synchronisation des « J’aime » vérifie individuellement le statut des vidéos et n’ajoute au dernier relevé que celles que l’API confirme comme aimées. Les autres statuts et les vidéos sans statut clair ne sont pas ajoutés. Les entrées locales dont l’API indique explicitement un statut non aimé peuvent être retirées de la collection de cet appareil ; les éléments au statut inconnu déjà présents restent séparés dans les archives. Rien n’est supprimé de YouTube. L’application peut aussi lire les métadonnées d’une playlist accessible si tu l’utilises pour cette fonction. Les vidéos « À regarder plus tard » peuvent être transférées séparément depuis un relevé personnel effectué sur YouTube.</p>
 
       <h2>Stockage sur ton appareil</h2>
       <p>Les vidéos « J’aime » sont conservées dans IndexedDB et les playlists dans le stockage local de ce navigateur, sur cet appareil. Leur sauvegarde utilise des exports JSON distincts ; protège ces fichiers privés. Le jeton Google est gardé uniquement en mémoire pendant l’utilisation et n’est pas enregistré dans le stockage local.</p>
