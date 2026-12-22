@@ -399,7 +399,7 @@ Ajouter au relevé local uniquement les ${toAdd.length} nouvelles entrées ? Les
   function transferApiBase(){return 'https://8765-ion0oazlbxbz7vr21dwfk-a63b52b1.us7.manus.computer'}
   // Transfert privé chiffré : métadonnées distinctes et relevé WL, fusion additive.
   async function consumePlaylistsTransfer(){
-    const params=new URLSearchParams(location.hash.slice(1)),values=params.getAll('playlists-transfer');if(!values.length)return;
+    const params=new URLSearchParams(location.hash.slice(1)),inlineValues=params.getAll('playlists-inline');if(inlineValues.length){void consumeInlinePlaylistsTransfer();return}const values=params.getAll('playlists-transfer');if(!values.length)return;
     try{history.replaceState(null,'',location.pathname+location.search)}catch{$('#playlistStatus').textContent='Impossible de retirer le secret de la barre d’adresse ; aucun transfert effectué.';return}
     let merged=0,wlAdded=0;
     try{
@@ -424,6 +424,30 @@ Ajouter au relevé local uniquement les ${toAdd.length} nouvelles entrées ? Les
       $('#playlistStatus').textContent=`Transfert privé terminé sur cet appareil : ${merged} playlist(s) ajoutée(s), ${payload.playlists.length-merged} déjà présente(s) ; ${wlAdded} vidéo(s) ajoutée(s) dans À regarder plus tard, ${wl.duplicates} déjà présente(s). Pour importer les vidéos des autres playlists, appuie ci-dessous sur le bouton d’autorisation Google. J’aime et archives inchangés.`;$('#bulkTransferStart').hidden=false;
       $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
     }catch(error){$('#playlistStatus').textContent=`Transfert incomplet : ${merged} playlist(s) et ${wlAdded} vidéo(s) WL ajoutée(s) avant l’erreur. ${error?.message||'Échec du déchiffrement ou du stockage.'} Les données préexistantes sont conservées. Réouvre le lien privé pour réessayer.`}
+  }
+  async function consumeInlinePlaylistsTransfer(){
+    const values=new URLSearchParams(location.hash.slice(1)).getAll('playlists-inline');if(!values.length)return;
+    try{history.replaceState(null,'',location.pathname+location.search)}catch{$('#playlistStatus').textContent='Impossible de retirer le secret de la barre d’adresse ; aucun transfert effectué.';return}
+    let merged=0,wlAdded=0;
+    try{
+      if(values.length!==1||!window.isSecureContext||!crypto.subtle)throw new Error('Transfert invalide ou navigateur incompatible avec le chiffrement.');
+      const parts=values[0].split('.');if(parts.length!==4||parts[0]!=='gz1')throw new Error('Lien privé autonome mal formé.');
+      const key=fromB64url(parts[1],32),iv=fromB64url(parts[2],12),cipher=fromB64url(parts[3],WL_TRANSFER_MAX);if(key.length!==32||iv.length!==12||cipher.length<16)throw new Error('Clé ou paquet chiffré invalide.');
+      const cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-GCM'},false,['decrypt']);let compressed;try{compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},cryptoKey,cipher)}catch{throw new Error('Authentification AES-GCM échouée ; les données locales restent inchangées.')}
+      if(typeof DecompressionStream!=='function')throw new Error('Ce navigateur ne prend pas en charge le déchiffrement compressé ; aucune donnée locale n’a été modifiée.');
+      let bytes;try{bytes=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch{throw new Error('Le contenu compressé du lien privé est illisible ; les données locales restent inchangées.')}
+      if(bytes.byteLength>WL_TRANSFER_MAX)throw new Error('Paquet décompressé trop volumineux.');
+      const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      if(!payload||payload.version!==1||!Array.isArray(payload.playlists)||!Array.isArray(payload.watchLaterVideos)||payload.playlists.length>PLAYLIST_BATCH_MAX||payload.watchLaterVideos.length>PLAYLIST_BATCH_MAX||payload.playlists.some(row=>!normalizePlaylistRecord(row))||payload.watchLaterVideos.some(row=>!normalizeWatchLaterVideo(row)))throw new Error('Données de playlists invalides.');
+      loadSavedPlaylists();if(!playlistStoreUsable)throw new Error('Stockage des playlists indisponible.');
+      const oldWl=loadPlaylistVideoSnapshot('WL'),ids=new Set(savedPlaylists.map(row=>row.id)),additions=[];for(const value of payload.playlists){const row=normalizePlaylistRecord(value);if(!ids.has(row.id)){ids.add(row.id);additions.push(row)}}
+      if(savedPlaylists.length+additions.length>PLAYLIST_STORE_MAX)throw new Error('Capacité de stockage des playlists insuffisante.');
+      if(oldWl.length+new Set(payload.watchLaterVideos.map(row=>row.id).filter(id=>!oldWl.some(old=>old.id===id))).size>PLAYLIST_VIDEO_MAX)throw new Error('Capacité locale de la playlist À regarder plus tard insuffisante.');
+      if(additions.length){const updated=[...savedPlaylists,...additions];localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updated));savedPlaylists=updated;merged=additions.length;renderSavedPlaylists();await renderBulkCards()}
+      const wl=mergeWatchLaterRows(payload.watchLaterVideos);wlAdded=wl.added;
+      $('#playlistStatus').textContent=`Transfert privé autonome terminé sur cet appareil : ${merged} playlist(s) ajoutée(s), ${payload.playlists.length-merged} déjà présente(s) ; ${wlAdded} vidéo(s) ajoutée(s) dans À regarder plus tard, ${wl.duplicates} déjà présente(s). Données déchiffrées localement, sans requête au relais. Appuie ensuite sur le bouton d’autorisation Google pour importer les vidéos des playlists. J’aime et archives inchangés.`;$('#bulkTransferStart').hidden=false;
+      $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){$('#playlistStatus').textContent=`Transfert privé non appliqué : ${merged} playlist(s) et ${wlAdded} vidéo(s) WL ajoutée(s) avant l’erreur. ${error?.message||'Échec du déchiffrement ou du stockage.'} Les données préexistantes sont conservées.`}
   }
   async function consumeWatchLaterTransfer(){
     const params=new URLSearchParams(location.hash.slice(1)),values=params.getAll('wl-transfer');if(!values.length)return;
