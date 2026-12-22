@@ -18,16 +18,16 @@
       <p class="updated">À propos de l’import YouTube dans Ma vidéothèque</p>
 
       <h2>Données utilisées</h2>
-      <p>Si tu choisis de connecter ton compte Google, l’application demande l’autorisation de lecture YouTube (« youtube.readonly »). Elle lit les vidéos de ta playlist « J’aime », notamment leur titre, leur identifiant et les informations nécessaires pour afficher la vidéo.</p>
+      <p>Si tu choisis de connecter ton compte Google, l’application demande l’autorisation de lecture YouTube (« youtube.readonly »). Elle peut lire les vidéos de ta playlist « J’aime » ou d’une playlist accessible, notamment leur titre, leur identifiant et leur position. Les vidéos « À regarder plus tard » peuvent aussi être transférées depuis un relevé personnel effectué sur YouTube.</p>
 
       <h2>Stockage sur ton appareil</h2>
-      <p>Les vidéos importées sont conservées dans IndexedDB, le stockage local de ce navigateur sur cet appareil. Elles ne sont pas transmises ni enregistrées sur un serveur de cette page. Une sauvegarde JSON facultative inclut aussi les vidéos importées ; ce fichier privé est enregistré sur ton appareil et doit être protégé. Le jeton Google est gardé uniquement en mémoire pendant l’utilisation et n’est pas enregistré dans le stockage local.</p>
+      <p>Les vidéos « J’aime » sont conservées dans IndexedDB et les playlists dans le stockage local de ce navigateur, sur cet appareil. Leur sauvegarde utilise des exports JSON distincts ; protège ces fichiers privés. Le jeton Google est gardé uniquement en mémoire pendant l’utilisation et n’est pas enregistré dans le stockage local.</p>
 
       <h2>Requêtes et service</h2>
-      <p>Cette page n’a pas de serveur applicatif. Pour l’autorisation et la lecture de la playlist, le navigateur communique directement avec Google et l’API YouTube. Ces services peuvent recevoir les informations techniques nécessaires à ces requêtes et appliquer leurs propres politiques.</p>
+      <p>Pour l’autorisation, la lecture des playlists accessibles et l’affichage des miniatures, le navigateur communique directement avec Google et YouTube. Pour un transfert privé temporaire, il peut également récupérer un relevé chiffré auprès d’un service temporaire : la clé de déchiffrement est contenue dans le lien privé et le déchiffrement s’effectue dans le navigateur. Toute personne ayant ce lien peut accéder au relevé : ne le partage pas.</p>
 
       <h2>Durée, révocation et effacement</h2>
-      <p>Les données restent dans ce navigateur jusqu’à leur suppression ou à l’effacement du stockage du navigateur. Le navigateur peut également supprimer son stockage local dans certaines circonstances, notamment en cas de manque d’espace. Tu peux à tout moment utiliser « Révoquer l’accès et supprimer les données YouTube » sur la page principale pour demander la révocation du jeton encore en mémoire et effacer immédiatement les données YouTube conservées dans ce navigateur. Si aucun jeton n’est actif, tu peux retirer l’autorisation depuis les paramètres de ton compte Google.</p>
+      <p>Les données restent dans ce navigateur jusqu’à leur suppression ou à l’effacement du stockage du navigateur. Le navigateur peut également supprimer son stockage local dans certaines circonstances, notamment en cas de manque d’espace. Tu peux à tout moment utiliser « Révoquer l’accès et supprimer les données YouTube » sur la page principale pour demander la révocation du jeton encore en mémoire et effacer les vidéos importées par l’API YouTube dans la collection principale. Les playlists conservées séparément ne sont pas effacées par ce bouton. Si aucun jeton n’est actif, tu peux retirer l’autorisation depuis les paramètres de ton compte Google.</p>
       <p><a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Gérer ou révoquer l’accès dans le compte Google</a></p>
 
       <h2>Informations complémentaires</h2>
