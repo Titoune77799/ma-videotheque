@@ -314,6 +314,34 @@ Ajouter au relevé local uniquement les ${toAdd.length} nouvelles entrées ? Les
   const b64url=bytes=>{let binary='';for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
   function fromB64url(text,maxBytes){if(typeof text!=='string'||!text||text.length>Math.ceil(maxBytes*4/3)+4||!/^[A-Za-z0-9_-]+$/.test(text)||text.length%4===1)throw new Error('Secret de transfert mal formé.');const raw=atob(text.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-text.length%4)%4));if(raw.length>maxBytes)throw new Error('Secret de transfert trop long.');return Uint8Array.from(raw,c=>c.charCodeAt(0))}
   function transferApiBase(){return 'https://8765-ion0oazlbxbz7vr21dwfk-a63b52b1.us7.manus.computer'}
+  // Transfert privé chiffré : métadonnées distinctes et relevé WL, fusion additive.
+  async function consumePlaylistsTransfer(){
+    const params=new URLSearchParams(location.hash.slice(1)),values=params.getAll('playlists-transfer');if(!values.length)return;
+    try{history.replaceState(null,'',location.pathname+location.search)}catch{$('#playlistStatus').textContent='Impossible de retirer le secret de la barre d’adresse ; aucun transfert effectué.';return}
+    let merged=0,wlAdded=0;
+    try{
+      if(values.length!==1||!window.isSecureContext||!crypto.subtle)throw new Error('Transfert invalide ou navigateur incompatible avec le chiffrement.');
+      const parts=values[0].split('.');if(parts.length!==3||!/^[a-f0-9-]{36}$/.test(parts[0]))throw new Error('Lien de transfert invalide.');
+      const key=fromB64url(parts[1],32),access=fromB64url(parts[2],32);if(key.length!==32||access.length!==32)throw new Error('Clé de transfert invalide.');
+      const response=await fetch(transferApiBase()+'/v1/transfers/'+encodeURIComponent(parts[0]),{method:'GET',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Authorization':'Bearer '+b64url(access)}});
+      if(!response.ok)throw new Error(`Transfert indisponible ou expiré (HTTP ${response.status}).`);
+      const envelope=await response.json(),iv=fromB64url(envelope.iv,12),cipher=fromB64url(envelope.ciphertext,WL_TRANSFER_MAX);if(iv.length!==12||cipher.length<16)throw new Error('Paquet chiffré invalide.');
+      const cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-GCM'},false,['decrypt']);const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},cryptoKey,cipher);
+      if(bytes.byteLength>WL_TRANSFER_MAX)throw new Error('Paquet trop volumineux.');
+      const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      if(!payload||payload.version!==1||!Array.isArray(payload.playlists)||!Array.isArray(payload.watchLaterVideos)||payload.playlists.length>PLAYLIST_BATCH_MAX||payload.watchLaterVideos.length>PLAYLIST_BATCH_MAX||payload.playlists.some(row=>!normalizePlaylistRecord(row))||payload.watchLaterVideos.some(row=>!normalizeWatchLaterVideo(row)))throw new Error('Données de playlists invalides.');
+      loadSavedPlaylists();
+      if(!playlistStoreUsable)throw new Error('Stockage des playlists indisponible.');
+      const oldWl=loadPlaylistVideoSnapshot('WL');
+      const ids=new Set(savedPlaylists.map(row=>row.id)),additions=[];for(const value of payload.playlists){const row=normalizePlaylistRecord(value);if(!ids.has(row.id)){ids.add(row.id);additions.push(row)}}
+      if(savedPlaylists.length+additions.length>PLAYLIST_STORE_MAX)throw new Error('Capacité de stockage des playlists insuffisante.');
+      if(oldWl.length+new Set(payload.watchLaterVideos.map(row=>row.id).filter(id=>!oldWl.some(old=>old.id===id))).size>PLAYLIST_VIDEO_MAX)throw new Error('Capacité locale de la playlist À regarder plus tard insuffisante.');
+      if(additions.length){const updated=[...savedPlaylists,...additions];localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updated));savedPlaylists=updated;merged=additions.length;renderSavedPlaylists()}
+      const wl=mergeWatchLaterRows(payload.watchLaterVideos);wlAdded=wl.added;
+      $('#playlistStatus').textContent=`Transfert privé terminé sur cet appareil : ${merged} playlist(s) ajoutée(s), ${payload.playlists.length-merged} déjà présente(s) ; ${wlAdded} vidéo(s) ajoutée(s) dans À regarder plus tard, ${wl.duplicates} déjà présente(s). Pour les autres playlists, utilise « Importer / consulter localement » sur chaque carte accessible. J’aime et archives inchangés.`;
+      $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){$('#playlistStatus').textContent=`Transfert incomplet : ${merged} playlist(s) et ${wlAdded} vidéo(s) WL ajoutée(s) avant l’erreur. ${error?.message||'Échec du déchiffrement ou du stockage.'} Les données préexistantes sont conservées. Réouvre le lien privé pour réessayer.`}
+  }
   async function consumeWatchLaterTransfer(){
     const params=new URLSearchParams(location.hash.slice(1)),values=params.getAll('wl-transfer');if(!values.length)return;
     // Effacement synchronique avant toute requête; échec d’effacement = aucun réseau.
@@ -353,8 +381,8 @@ Ajouter au relevé local uniquement les ${toAdd.length} nouvelles entrées ? Les
     if(rows.length)await addBatch(rows);if(updates.length)await putBatch(updates);if(rows.length||updates.length)videos=await all();
     if(ids.length){history.replaceState(null,'',location.pathname+location.search);const parts=[];if(rows.length)parts.push(`${rows.length} vidéo(s) complémentaire(s) ajoutée(s)`);if(updates.length)parts.push(`${updates.length} date(s) de J’aime actualisée(s)`);$('#status').textContent=parts.length?`${parts.join(' ; ')} dans ce navigateur. Lance ensuite l’import YouTube.`:'Ces vidéos complémentaires sont déjà dans ce navigateur.'}
   }
-  loadSavedPlaylists();renderSavedPlaylists();void consumeWatchLaterTransfer();consumePlaylistBatch();consumeWatchLaterBatch();
-  window.addEventListener('hashchange',()=>{void consumeWatchLaterTransfer()});
+  loadSavedPlaylists();renderSavedPlaylists();void consumePlaylistsTransfer();void consumeWatchLaterTransfer();consumePlaylistBatch();consumeWatchLaterBatch();
+  window.addEventListener('hashchange',()=>{void consumePlaylistsTransfer();void consumeWatchLaterTransfer()});
   window.addEventListener('pageshow',event=>{if(event.persisted){filter='youtube-verified';visibleLimit=PAGE_SIZE;$('#searchInput').value='';render()}});
   (async()=>{try{db=await openDb();videos=await all();loadHiddenVideos();applyHideDirective();await importPrivateFragment();try{const stored=Number(localStorage.getItem('watchlist-api-snapshot-v3'));if(Number.isSafeInteger(stored)&&stored>0&&stored<=Date.now())snapshotAt=stored;const savedChannel=JSON.parse(localStorage.getItem('watchlist-api-snapshot-channel-v1')||'null');if(savedChannel&&savedChannel.at===snapshotAt&&savedChannel.id&&(savedChannel.title||savedChannel.handle))snapshotChannel=savedChannel;localStorage.removeItem('watchlist-filter');localStorage.setItem('watchlist-ui-v3-seen','1')}catch{}filter='youtube-verified';$('#searchInput').value='';render()}catch{$('#status').textContent='Le stockage de ce navigateur est bloqué. Essaie en navigation normale, pas privée.';empty.innerHTML='<div class="emoji">!</div><b>Stockage indisponible</b><span>Autorise le stockage du site dans ton navigateur pour commencer.</span>'}})();
 })();
