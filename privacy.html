@@ -21,13 +21,13 @@
       <p>Si tu choisis de connecter ton compte Google, l’application demande l’autorisation de lecture YouTube (« youtube.readonly »). Elle lit les vidéos de ta playlist « J’aime », notamment leur titre, leur identifiant et les informations nécessaires pour afficher la vidéo.</p>
 
       <h2>Stockage sur ton appareil</h2>
-      <p>Les vidéos importées sont conservées dans IndexedDB, le stockage local de ce navigateur sur cet appareil. Elles ne sont pas transmises ni enregistrées sur un serveur de cette page. Les données importées depuis l’API YouTube sont exclues de l’export JSON. Le jeton Google est gardé uniquement en mémoire pendant l’utilisation et n’est pas enregistré dans le stockage local.</p>
+      <p>Les vidéos importées sont conservées dans IndexedDB, le stockage local de ce navigateur sur cet appareil. Elles ne sont pas transmises ni enregistrées sur un serveur de cette page. Une sauvegarde JSON facultative inclut aussi les vidéos importées ; ce fichier privé est enregistré sur ton appareil et doit être protégé. Le jeton Google est gardé uniquement en mémoire pendant l’utilisation et n’est pas enregistré dans le stockage local.</p>
 
       <h2>Requêtes et service</h2>
       <p>Cette page n’a pas de serveur applicatif. Pour l’autorisation et la lecture de la playlist, le navigateur communique directement avec Google et l’API YouTube. Ces services peuvent recevoir les informations techniques nécessaires à ces requêtes et appliquer leurs propres politiques.</p>
 
       <h2>Durée, révocation et effacement</h2>
-      <p>Les données importées sont supprimées à la prochaine ouverture de la page après 30 jours. Tu peux à tout moment utiliser « Révoquer l’accès et supprimer les données YouTube » sur la page principale pour demander la révocation du jeton encore en mémoire et effacer immédiatement les données YouTube conservées dans ce navigateur. Si aucun jeton n’est actif, tu peux retirer l’autorisation depuis les paramètres de ton compte Google.</p>
+      <p>Les données restent dans ce navigateur jusqu’à leur suppression ou à l’effacement du stockage du navigateur. Le navigateur peut également supprimer son stockage local dans certaines circonstances, notamment en cas de manque d’espace. Tu peux à tout moment utiliser « Révoquer l’accès et supprimer les données YouTube » sur la page principale pour demander la révocation du jeton encore en mémoire et effacer immédiatement les données YouTube conservées dans ce navigateur. Si aucun jeton n’est actif, tu peux retirer l’autorisation depuis les paramètres de ton compte Google.</p>
       <p><a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Gérer ou révoquer l’accès dans le compte Google</a></p>
 
       <h2>Informations complémentaires</h2>
