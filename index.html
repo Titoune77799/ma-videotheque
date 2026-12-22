@@ -25,7 +25,7 @@
   <aside class="notice"><span aria-hidden="true">ⓘ</span><div><b>À savoir :</b> tes vidéos sont enregistrées dans le stockage de ce navigateur, sur cet appareil. Les vidéos restent ici jusqu’à leur suppression ou à l’effacement du stockage du navigateur. Une sauvegarde JSON facultative peut contenir toute ta collection.</div></aside>
   <section class="oauth-card" aria-labelledby="youtubeImportTitle">
     <div class="card-title"><h3 id="youtubeImportTitle">Importer depuis YouTube</h3><span>Connexion Google directe</span></div>
-    <p class="oauth-copy"><strong>Pour vérifier tes vidéos, lance une nouvelle synchronisation et choisis le bon compte Google.</strong> Vérifie aussi la chaîne active en ouvrant ta playlist sur YouTube. L’application ne peut pas confirmer l’identité de la chaîne choisie par Google. Après lecture complète et confirmation, elle affiche les vidéos renvoyées par l’API à cette date ; le relevé peut ensuite devenir ancien. Les autres vidéos restent dans « Tout ». Une absence dans l’API ne prouve pas qu’une vidéo n’est pas aimée.</p>
+    <p class="oauth-copy"><strong>Pour vérifier tes vidéos, lance une nouvelle synchronisation et choisis le bon compte Google.</strong> La chaîne indiquée par YouTube sera affichée avant la lecture : vérifie qu’il s’agit bien de ta chaîne. Le relevé montre les vidéos que l’API renvoie dans la playlist et indique comme aimées lors de la vérification. Il peut ensuite devenir ancien ou différer du compteur YouTube. Les autres vidéos restent dans « Tout ».</p>
     <p class="oauth-copy">Les vidéos sont conservées dans le stockage local de cet appareil ; si tu exportes une sauvegarde, elles figurent également dans ce fichier privé. Pour en savoir plus, consulte la <a href="privacy.html">politique de confidentialité</a>. Tu peux révoquer l’accès et effacer les données YouTube avec le bouton ci-dessous, ou <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">gérer les accès à ton compte Google</a>.</p>
     <div class="oauth-actions"><button class="btn" id="youtubeConnectBtn" type="button">Connexion Google</button><button class="btn primary" id="youtubeImportBtn" type="button">Synchroniser mes vidéos « J’aime »</button><button class="btn oauth-danger" id="youtubeRevokeBtn" type="button">Révoquer l’accès et supprimer les données YouTube</button></div>
     <div class="status" id="youtubeStatus" role="status" aria-live="polite"></div><div class="progress-wrap" id="youtubeProgressWrap"><progress class="oauth-progress" id="youtubeProgress" max="100" value="0" aria-label="Progression de l’import YouTube"></progress></div>
@@ -39,7 +39,7 @@
   const DB='ma-videotheque-db-v1', STORE='videos', PAGE_SIZE=80, BATCH_SIZE=500;
   const YOUTUBE_CLIENT_ID='932507606444-5j54i50mqgjgfcmvo9a9l073uvfljshr.apps.googleusercontent.com';
   const YOUTUBE_SCOPE='https://www.googleapis.com/auth/youtube.readonly', YOUTUBE_MAX_ITEMS=5000;
-  let db, videos=[], filter='youtube-verified', snapshotAt=0, visibleLimit=PAGE_SIZE, googleToken='', googleTokenExpiresAt=0, gisTokenClient=null, oauthAction='', oauthTimer=0, youtubeImportRunning=false;
+  let db, videos=[], filter='youtube-verified', snapshotAt=0, snapshotChannel=null, visibleLimit=PAGE_SIZE, googleToken='', googleTokenExpiresAt=0, gisTokenClient=null, oauthAction='', oauthTimer=0, youtubeImportRunning=false;
   const $=s=>document.querySelector(s); const grid=$('#videoGrid'), empty=$('#emptyState'), toast=$('#toast');
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function say(msg){toast.textContent=msg;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2300)}
@@ -60,12 +60,13 @@
   function youtubeSourceLabel(v){return snapshotAt&&v.youtubeVerifiedAt===snapshotAt?'YouTube — relevé API daté':'YouTube — archive locale'}
   function snapshotDate(t){return new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short'}).format(new Date(t))}
   function videoDateLabel(v){if(v.platform!=='youtube')return 'Ajoutée le '+dateText(v.created);if(!youtubeRankKnown(v))return 'Date YouTube indisponible';if(v.youtubeLikeDateKnown)return 'J’aime historique · '+dateText(v.created);if(snapshotAt&&v.youtubeVerifiedAt===snapshotAt)return 'Date YouTube · '+dateText(v.created);if(v.youtubeApiImportedAt)return 'Date YouTube archivée · '+dateText(v.created);return 'Ajoutée le '+dateText(v.created)}
-  function clearSnapshot(){snapshotAt=0;try{localStorage.removeItem('watchlist-api-snapshot-v3')}catch{}}
+  function clearSnapshot(){snapshotAt=0;snapshotChannel=null;try{localStorage.removeItem('watchlist-api-snapshot-v3');localStorage.removeItem('watchlist-api-snapshot-channel-v1')}catch{}}
   function orderYoutubeVideos(list){return [...list].sort((a,b)=>{const ap=Number.isSafeInteger(a.youtubePosition)&&a.youtubePosition>=0?a.youtubePosition:null,bp=Number.isSafeInteger(b.youtubePosition)&&b.youtubePosition>=0?b.youtubePosition:null;if(filter==='youtube-verified'){if(ap!==null&&bp!==null&&ap!==bp)return bp-ap;if((ap!==null)!==(bp!==null))return ap!==null?-1:1}const ak=youtubeRankKnown(a),bk=youtubeRankKnown(b);if(ak!==bk)return ak?-1:1;if(ak){const dt=Number(a.created)-Number(b.created);if(dt)return dt;if(ap!==null&&bp!==null&&ap!==bp)return bp-ap}return 0})}
   function render(){
     const q=$('#searchInput').value.trim().toLocaleLowerCase('fr');
-    const latestCheck=snapshotAt&&videos.some(v=>v.platform==='youtube'&&v.youtubeVerifiedAt===snapshotAt)?snapshotAt:0;
-    $('#snapshotNotice').textContent=latestCheck?`Relevé API du ${snapshotDate(latestCheck)} : il montre uniquement ce que YouTube a renvoyé à cette date. Le compte et la chaîne ne sont pas confirmés ici ; les J’aime actuels peuvent avoir changé. Synchronise à nouveau pour actualiser.`:'Synchronisation nécessaire : aucun relevé récent vérifié par cette version. Choisis « Synchroniser mes vidéos J’aime », vérifie ton compte et ta chaîne, puis confirme. Les anciennes vidéos restent dans « Tout ».';
+    const latestCheck=snapshotAt&&snapshotChannel?.at===snapshotAt&&videos.some(v=>v.platform==='youtube'&&v.youtubeVerifiedAt===snapshotAt)?snapshotAt:0;
+    const channelLabel=latestCheck?[snapshotChannel.title,snapshotChannel.handle||`ID : ${snapshotChannel.id}`].filter(Boolean).join(' · '):'';
+    $('#snapshotNotice').textContent=latestCheck?`Relevé API du ${snapshotDate(latestCheck)} pour la chaîne indiquée par YouTube : ${channelLabel}. Il montre les vidéos de la playlist indiquées comme aimées par l’API à cette date, pas nécessairement le total affiché sur YouTube. Les J’aime peuvent avoir changé.`:snapshotAt?'Ancien relevé sans chaîne identifiée : il reste dans « Tout », mais n’est pas affiché comme relevé de cette chaîne. Synchronise à nouveau et vérifie la chaîne indiquée.':'Synchronisation nécessaire : choisis « Synchroniser mes vidéos J’aime » et vérifie la chaîne indiquée. Les anciennes vidéos restent dans « Tout ».';
     const ordered=[...orderYoutubeVideos(videos.filter(v=>v.platform==='youtube')),...videos.filter(v=>v.platform!=='youtube').sort((a,b)=>(Number(a.created)||0)-(Number(b.created)||0))];
     const shown=ordered.filter(v=>(filter==='all'||v.platform===filter||(filter==='youtube-verified'&&v.platform==='youtube'&&latestCheck>0&&v.youtubeVerifiedAt===latestCheck))&&(!q||`${v.title||''} ${v.url||''}`.toLocaleLowerCase('fr').includes(q))),page=shown.slice(0,visibleLimit);
     $('#totalCount').textContent=videos.length;$('#shownCount').textContent=shown.length?`${page.length} affichée${page.length>1?'s':''} sur ${shown.length}`:`${shown.length} vidéo`;
@@ -110,15 +111,29 @@
     if(status===404)return 'La playlist LL n’a pas été trouvée ou n’est pas accessible à cette API.';
     return `Erreur de l’API YouTube (HTTP ${status}). Les lots déjà enregistrés restent dans ce navigateur.`;
   }
+  async function youtubeChannelForImport(){
+    youtubeMessage('Vérification de la chaîne indiquée par YouTube…');
+    const params=new URLSearchParams({part:'snippet,contentDetails',mine:'true',maxResults:'50'});
+    const response=await fetch(`https://youtube.googleapis.com/youtube/v3/channels?${params.toString()}`,{method:'GET',headers:{Authorization:`Bearer ${googleToken}`},cache:'no-store'});
+    let payload;try{payload=await response.json()}catch{payload=null}
+    if(!response.ok)throw new Error(youtubeApiFailureMessage(response.status,payload));
+    const channels=Array.isArray(payload?.items)?payload.items:[];
+    if(channels.length!==1||payload?.nextPageToken)throw new Error('YouTube n’a pas indiqué une seule chaîne identifiable pour cette autorisation. Vérifie le compte et la chaîne, puis reconnecte-toi.');
+    const channel=channels[0],id=String(channel?.id||''),title=String(channel?.snippet?.title||''),handle=String(channel?.snippet?.customUrl||''),playlistId=String(channel?.contentDetails?.relatedPlaylists?.likes||'');
+    if(!id||(!title&&!handle)||!playlistId)throw new Error('YouTube n’a pas fourni l’identité de chaîne ou sa playlist J’aime. Vérifie le compte et réessaie plus tard.');
+    const label=[title,handle||`ID : ${id}`].filter(Boolean).join(' · ');
+    if(!window.confirm(`YouTube indique cette chaîne pour l’autorisation :\n\n${label}\n\nEst-ce bien la chaîne dont tu veux importer les J’aime ? Si ce n’est pas le cas, annule et choisis le bon compte ou la bonne chaîne.`)){youtubeMessage('Synchronisation annulée : aucune donnée locale modifiée. Vérifie le compte ou la chaîne.');return null}
+    return {id,title,handle,playlistId};
+  }
   async function importLikedVideos(){
     if(youtubeImportRunning)return;
     if(!googleToken||googleTokenExpiresAt<=Date.now()){clearGoogleToken();requestYoutubeAuthorization('import');return}
     youtubeImportRunning=true;setYoutubeBusy(true);$('#youtubeProgressWrap').classList.add('active');$('#youtubeProgress').value=0;
     let fetched=0,page=0,nextPageToken='',limitReached=false,totalHint=0,invalid=0;const positions=new Set(),reportedTotals=new Set(),apiRows=new Map();
     try{
-      videos=await all();render();youtubeMessage('Lecture complète de la playlist « J’aime » avant toute modification…');
+      videos=await all();render();const channel=await youtubeChannelForImport();if(!channel)return;youtubeMessage('Lecture de la playlist « J’aime » indiquée pour cette chaîne, avant toute modification…');
       while(fetched<YOUTUBE_MAX_ITEMS){
-        const params=new URLSearchParams({part:'snippet',playlistId:'LL',maxResults:'50'});if(nextPageToken)params.set('pageToken',nextPageToken);
+        const params=new URLSearchParams({part:'snippet',playlistId:channel.playlistId,maxResults:'50'});if(nextPageToken)params.set('pageToken',nextPageToken);
         const response=await fetch(`https://youtube.googleapis.com/youtube/v3/playlistItems?${params.toString()}`,{method:'GET',headers:{Authorization:`Bearer ${googleToken}`},cache:'no-store'});
         let payload;try{payload=await response.json()}catch{payload=null}
         if(!response.ok)throw new Error(youtubeApiFailureMessage(response.status,payload));
@@ -131,14 +146,25 @@
       if(fetched===0){youtubeMessage('La playlist LL n’a retourné aucune vidéo. Aucune donnée locale n’a été modifiée.');return}
       const totalsStable=reportedTotals.size===1&&totalHint===fetched,complete=!limitReached&&nextPageToken===''&&invalid===0&&apiRows.size===fetched&&totalsStable;
       if(!complete){youtubeMessage(`Lecture incomplète : ${apiRows.size.toLocaleString('fr-FR')} vidéos valides sur ${fetched.toLocaleString('fr-FR')} éléments reçus ; total API annoncé ${[...reportedTotals].join(', ')||'inconnu'}. Aucune donnée locale n’a été modifiée. Réessaie seulement lorsque Google autorisera une lecture complète.`);return}
+      const ids=[...apiRows.keys()].map(key=>key.slice('youtube:'.length)),ratings=new Map();
+      for(let start=0;start<ids.length;start+=50){
+        const chunk=ids.slice(start,start+50),params=new URLSearchParams({id:chunk.join(',')});
+        youtubeMessage(`Vérification des J’aime : ${start.toLocaleString('fr-FR')} sur ${ids.length.toLocaleString('fr-FR')} vidéos contrôlées. Aucune donnée locale n’a encore été modifiée.`);
+        const response=await fetch(`https://youtube.googleapis.com/youtube/v3/videos/getRating?${params.toString()}`,{method:'GET',headers:{Authorization:`Bearer ${googleToken}`},cache:'no-store'});
+        let payload;try{payload=await response.json()}catch{payload=null}
+        if(!response.ok)throw new Error(youtubeApiFailureMessage(response.status,payload));
+        const requested=new Set(chunk);for(const item of Array.isArray(payload?.items)?payload.items:[]){const id=String(item?.videoId||''),rating=String(item?.rating||'');if(requested.has(id)&&['like','dislike','none','unspecified'].includes(rating))ratings.set(id,rating)}
+      }
+      const confirmedLiked=ids.filter(id=>ratings.get(id)==='like').length,otherRating=ids.filter(id=>['none','dislike'].includes(ratings.get(id))).length,unconfirmed=ids.length-confirmedLiked-otherRating;
+      if(!confirmedLiked){youtubeMessage(`Aucun J’aime individuel confirmé par l’API parmi ${ids.length.toLocaleString('fr-FR')} éléments de playlist ; ${unconfirmed.toLocaleString('fr-FR')} sans statut clair. Aucune donnée locale n’a été modifiée.`);return}
       const current=await all(),existingByKey=new Map();
       for(const row of current){if(platformOf(row.url)!=='youtube')continue;const key=videoKey(row.url),old=existingByKey.get(key);if(!old||(!old.youtubeApiImportedAt&&row.youtubeApiImportedAt))existingByKey.set(key,row)}
-      const verifiedAt=Date.now(),records=[];for(const [key,common] of apiRows){const old=existingByKey.get(key);let record=old?{...old,...common,id:old.id}: {id:crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random()}`,...common};if(old&&common.youtubeDateUnknown&&old.youtubeLikeDateKnown)record={...record,created:old.created,youtubeDateUnknown:false,youtubeLikeDateKnown:true};else if(old&&!common.youtubeDateUnknown)record={...record,youtubeLikeDateKnown:false};record.youtubeVerifiedAt=verifiedAt;records.push(record)}
+      const verifiedAt=Date.now(),records=[];for(const [key,common] of apiRows){const old=existingByKey.get(key);let record=old?{...old,...common,id:old.id}: {id:crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random()}`,...common};if(old&&common.youtubeDateUnknown&&old.youtubeLikeDateKnown)record={...record,created:old.created,youtubeDateUnknown:false,youtubeLikeDateKnown:true};else if(old&&!common.youtubeDateUnknown)record={...record,youtubeLikeDateKnown:false};record.youtubeRating=ratings.get(key.slice('youtube:'.length))||'unspecified';record.youtubeVerifiedAt=record.youtubeRating==='like'?verifiedAt:0;records.push(record)}
       const currentKeys=new Set(current.filter(row=>platformOf(row.url)==='youtube').map(row=>videoKey(row.url))),added=records.filter(row=>!currentKeys.has(videoKey(row.url))).length,notReturned=current.filter(row=>platformOf(row.url)==='youtube'&&!apiRows.has(videoKey(row.url))).length;
-      const message=`L’API YouTube annonce ${totalHint.toLocaleString('fr-FR')} éléments et vient de renvoyer ${fetched.toLocaleString('fr-FR')} vidéos. Google utilise le compte autorisé ; l’application ne peut pas confirmer son identité ni la chaîne YouTube active. Vérifie-les avant de continuer.\n\nLe relevé daté montrera ces ${records.length.toLocaleString('fr-FR')} vidéos ; ${added} sera/seront ajoutée(s). Les ${notReturned} autres vidéos YouTube enregistrées restent dans « Tout » mais ne seront pas incluses dans ce relevé. Leur absence ne prouve pas qu’elles ne sont pas aimées : YouTube peut masquer des vidéos. Rien ne sera supprimé.\n\nVérifie le compte Google avant de confirmer. Continuer ?`;
+      const message=`Chaîne indiquée par YouTube : ${[channel.title,channel.handle||`ID : ${channel.id}`].filter(Boolean).join(' · ')}. L’API annonce et renvoie ${fetched.toLocaleString('fr-FR')} éléments de playlist ; le compteur YouTube peut être différent.\n\nStatuts individuels renvoyés par l’API : ${confirmedLiked.toLocaleString('fr-FR')} J’aime, ${otherRating.toLocaleString('fr-FR')} autre statut, ${unconfirmed.toLocaleString('fr-FR')} sans statut clair. Le relevé montrera seulement les J’aime confirmés ; les autres seront conservés dans « Tout ». ${notReturned.toLocaleString('fr-FR')} autres vidéos locales non renvoyées restent aussi dans « Tout ». Rien ne sera supprimé.\n\nEnregistrer ce relevé ?`;
       if(!window.confirm(message)){youtubeMessage('Synchronisation annulée. Aucune donnée locale n’a été modifiée.');return}
-      await putBatch(records);videos=await all();snapshotAt=verifiedAt;filter='youtube-verified';try{localStorage.setItem('watchlist-api-snapshot-v3',String(snapshotAt));localStorage.setItem('watchlist-filter',filter)}catch{}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));visibleLimit=PAGE_SIZE;render();$('#youtubeProgress').value=100;
-      const pp=[...positions].sort((a,b)=>a-b),gaps=pp.length?pp[pp.length-1]-pp[0]+1-pp.length:0;let result=`Dernier relevé YouTube : ${records.length.toLocaleString('fr-FR')} vidéos renvoyées par l’API ; ${added} ajoutée(s). ${notReturned} autre(s) vidéo(s) locale(s) conservée(s) dans « Tout », non incluses dans ce relevé. Aucune vidéo supprimée.`;
+      await putBatch(records);videos=await all();snapshotAt=verifiedAt;snapshotChannel={at:verifiedAt,id:channel.id,title:channel.title,handle:channel.handle};filter='youtube-verified';try{localStorage.setItem('watchlist-api-snapshot-v3',String(snapshotAt));localStorage.setItem('watchlist-api-snapshot-channel-v1',JSON.stringify(snapshotChannel));localStorage.setItem('watchlist-filter',filter)}catch{}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));visibleLimit=PAGE_SIZE;render();$('#youtubeProgress').value=100;
+      const pp=[...positions].sort((a,b)=>a-b),gaps=pp.length?pp[pp.length-1]-pp[0]+1-pp.length:0;let result=`Dernier relevé YouTube : ${confirmedLiked.toLocaleString('fr-FR')} vidéos confirmées J’aime par l’API sur ${records.length.toLocaleString('fr-FR')} éléments de playlist. ${otherRating.toLocaleString('fr-FR')} autre(s) statut(s) et ${unconfirmed.toLocaleString('fr-FR')} sans statut clair sont conservés dans « Tout ». ${notReturned} autre(s) vidéo(s) locales non renvoyées restent dans « Tout ». Aucune vidéo supprimée.`;
       if(totalHint!==5000)result+=` L’API annonce ${totalHint.toLocaleString('fr-FR')}, pas 5 000.`;
       result+=` Positions reçues : ${pp.length}${pp.length?`, de ${pp[0]} à ${pp[pp.length-1]}, ${gaps} trou(s) dans cet intervalle`:''}.`;
       youtubeMessage(result);
@@ -177,7 +203,7 @@
     if(rows.length)await addBatch(rows);if(updates.length)await putBatch(updates);if(rows.length||updates.length)videos=await all();
     if(ids.length){history.replaceState(null,'',location.pathname+location.search);const parts=[];if(rows.length)parts.push(`${rows.length} vidéo(s) complémentaire(s) ajoutée(s)`);if(updates.length)parts.push(`${updates.length} date(s) de J’aime actualisée(s)`);$('#status').textContent=parts.length?`${parts.join(' ; ')} dans ce navigateur. Lance ensuite l’import YouTube.`:'Ces vidéos complémentaires sont déjà dans ce navigateur.'}
   }
-  (async()=>{try{db=await openDb();videos=await all();await importPrivateFragment();try{const stored=Number(localStorage.getItem('watchlist-api-snapshot-v3'));if(Number.isSafeInteger(stored)&&stored>0&&stored<=Date.now())snapshotAt=stored;filter='youtube-verified';localStorage.setItem('watchlist-filter',filter);localStorage.setItem('watchlist-ui-v3-seen','1')}catch{}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));render()}catch{$('#status').textContent='Le stockage de ce navigateur est bloqué. Essaie en navigation normale, pas privée.';empty.innerHTML='<div class="emoji">!</div><b>Stockage indisponible</b><span>Autorise le stockage du site dans ton navigateur pour commencer.</span>'}})();
+  (async()=>{try{db=await openDb();videos=await all();await importPrivateFragment();try{const stored=Number(localStorage.getItem('watchlist-api-snapshot-v3'));if(Number.isSafeInteger(stored)&&stored>0&&stored<=Date.now())snapshotAt=stored;const savedChannel=JSON.parse(localStorage.getItem('watchlist-api-snapshot-channel-v1')||'null');if(savedChannel&&savedChannel.at===snapshotAt&&savedChannel.id&&(savedChannel.title||savedChannel.handle))snapshotChannel=savedChannel;filter='youtube-verified';localStorage.setItem('watchlist-filter',filter);localStorage.setItem('watchlist-ui-v3-seen','1')}catch{}document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));render()}catch{$('#status').textContent='Le stockage de ce navigateur est bloqué. Essaie en navigation normale, pas privée.';empty.innerHTML='<div class="emoji">!</div><b>Stockage indisponible</b><span>Autorise le stockage du site dans ton navigateur pour commencer.</span>'}})();
 })();
 </script>
 </body>
