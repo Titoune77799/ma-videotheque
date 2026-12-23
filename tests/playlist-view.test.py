@@ -77,6 +77,31 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3")
     assert page.locator('#playlistGrid').get_by_text('À voir demain').count() == 1
     assert not errors, errors
+    # Legacy WL data without its metadata row must still render from storage without rewriting it.
+    wl_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
+    wl_page = wl_context.new_page()
+    wl_errors = []
+    wl_page.on('pageerror', lambda exc: wl_errors.append(str(exc)))
+    wl_page.add_init_script('''(() => {
+      localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([{id:'PLwl0001',title:'Playlist conservée'}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLwl0001',JSON.stringify([{id:'other000001',title:'Autre playlist intacte',position:0}]));
+    })();''')
+    wl_page.goto(url, wait_until='domcontentloaded')
+    wl_page.wait_for_selector('#watchLaterPlaylist .playlist-video-item')
+    wl_before = wl_page.evaluate('''() => ({lists:localStorage.getItem('ma-videotheque-playlists-v1'),wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),other:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLwl0001')})''')
+    assert wl_page.locator('#watchLaterPlaylist h4').inner_text() == 'À regarder plus tard'
+    assert wl_page.locator('#watchLaterPlaylist .playlist-video-item').count() == 185
+    assert wl_page.locator('#watchLaterPlaylist').get_by_text('185 vidéos conservées localement').is_visible()
+    assert wl_page.locator('#watchLaterPlaylist .playlist-video-item').first.inner_text().startswith('WL vidéo 1')
+    assert wl_page.locator('#watchLaterPlaylist .playlist-video-item').last.inner_text().startswith('WL vidéo 185')
+    assert not wl_page.locator('#playlistEmpty').is_visible()
+    assert wl_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=WL]').count() == 0
+    assert wl_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=PLwl0001]').count() == 1
+    wl_after = wl_page.evaluate('''() => ({lists:localStorage.getItem('ma-videotheque-playlists-v1'),wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),other:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLwl0001')})''')
+    assert wl_before == wl_after, 'Rendering legacy WL data must not modify browser storage'
+    assert not wl_errors, wl_errors
+    wl_context.close()
     # Confirmed same-playlist case: collapse multiple cards and migrate both legacy and IndexedDB contents.
     merge_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
     merge_page = merge_context.new_page()
@@ -140,6 +165,6 @@ with sync_playwright() as p:
     assert '2 nouvelle(s) ajoutée(s)' in merged['status'] and '1 déjà présente(s)' in merged['status'] and '9 au total' in merged['status']
     assert '2 groupe(s) Shorts confirmé(s) identique(s)' in merged['status']
     assert not merge_errors, merge_errors
-    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration et consolidation multi-doublon Shorts sans perte')
+    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration, affichage WL legacy sans écriture et consolidation multi-doublon Shorts sans perte')
     browser.close()
 server.shutdown()
