@@ -222,7 +222,7 @@ body{background:#0f0f0f;color:#f1f1f1}
       </div>
       <div class="status" id="pairingStatus" role="status" aria-live="polite"></div>
     </div>
-    <p class="bulk-copy">Chaque playlist enregistrée est conservée comme un groupe distinct, avec son titre et toutes les vidéos accessibles dans l’ordre YouTube, y compris les playlists d’autres créateurs que tu as enregistrées. Choisis « Afficher la playlist complète » pour consulter les vidéos et leur ordre. Les groupes sont gardés dans un stockage séparé des J’aime et de « À regarder plus tard » ; les données déjà reçues et leur point de reprise sont conservés en cas d’erreur. Les réponses de l’API YouTube peuvent omettre des éléments.</p>
+    <p class="bulk-copy">Chaque playlist enregistrée est conservée comme un groupe distinct, avec son titre et toutes les vidéos accessibles dans l’ordre YouTube, y compris les playlists d’autres créateurs que tu as enregistrées. Choisis « Afficher la playlist complète » pour consulter les vidéos et leur ordre. Les groupes sont gardés dans un stockage séparé des J’aime et de « À regarder plus tard » ; les données déjà reçues et leur point de reprise sont conservés en cas d’erreur. Le lot global poursuit les playlists suivantes après une erreur propre à l’une d’elles ; une erreur d’autorisation, de quota ou de stockage peut interrompre le lot. Les réponses de l’API YouTube peuvent omettre des éléments.</p>
     <div class="bulk-controls"><button class="btn primary" id="bulkPlaylistsBtn" type="button">Importer toutes les playlists enregistrées</button><button class="btn" id="bulkStopBtn" type="button" hidden>Arrêter après la page en cours</button></div>
     <progress class="bulk-progress" id="bulkProgress" max="100" value="0" hidden aria-label="Progression de l’import groupé des playlists"></progress>
     <div class="bulk-status" id="bulkStatus" role="status" aria-live="polite">Initialisation du stockage distinct…</div>
@@ -783,12 +783,13 @@ body{background:#0f0f0f;color:#f1f1f1}
     if(status===403){
       const quotaReason=reasons.some(value=>['quotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded'].includes(value));
       if(quotaReason||/quota|rate.?limit|daily.?limit/i.test(details))return{stop:true,message:'Quota ou limite de débit YouTube atteint (HTTP 403). Arrêt sans nouvelle requête ; les pages déjà validées restent conservées.'};
-      const playlistReason=reasons.find(value=>['playlistItemsNotAccessible','playlistForbidden'].includes(value));
+      const playlistReason=reasons.find(value=>['playlistItemsNotAccessible','playlistForbidden','playlistNotFound','notFound'].includes(value));
       if(playlistReason)return{stop:false,message:'Cette playlist est inaccessible pour cette autorisation ('+playlistReason+', HTTP 403). Elle est marquée en erreur ; les autres playlists accessibles seront traitées.'};
       return{stop:true,message:'Accès refusé par Google/YouTube (HTTP 403). Arrêt sans nouvelle requête ; les pages déjà validées restent conservées.'};
     }
     if(status===401)return{stop:true,message:'Autorisation Google expirée ou refusée (HTTP 401). Arrêt ; reconnecte-toi pour reprendre.'};
     if(status===429)return{stop:true,message:'Limite de débit API (HTTP 429). Arrêt ; les pages déjà validées restent conservées.'};
+    if(status===404)return{stop:false,message:'Cette playlist est introuvable ou inaccessible (HTTP 404). Elle est marquée en erreur ; les autres playlists accessibles seront traitées.'};
     if(status>=500)return{stop:false,message:'Erreur temporaire YouTube API HTTP '+status+suffix+'. Cette playlist sera reprise plus tard ; les suivantes continuent.'};
     return{stop:true,message:'Erreur YouTube API HTTP '+status+suffix+'.'};
   }
