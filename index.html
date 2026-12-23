@@ -730,26 +730,37 @@ body{background:#0f0f0f;color:#f1f1f1}
         encoded=`gz1.${transfer[1]}.${envelope.iv}.${envelope.ciphertext}`;
       }
       if(typeof encoded!=='string'||encoded.length>Math.ceil(WL_TRANSFER_MAX*4/3)+128)throw new Error('Fragment chiffré trop volumineux.');
-      const parts=encoded.split('.');if(parts.length!==4||parts[0]!=='gz1')throw new Error('Format attendu : #ys-inline=gz1.<clé>.<iv>.<chiffré>.');
+      const parts=encoded.split('.');if(parts.length!==4||!['gz1','pk1'].includes(parts[0]))throw new Error('Format attendu : transfert YS chiffré invalide.');
       const key=fromB64url(parts[1],32),iv=fromB64url(parts[2],12),cipher=fromB64url(parts[3],WL_TRANSFER_MAX);
       if(key.length!==32||iv.length!==12||cipher.length<16||cipher.length>WL_TRANSFER_MAX)throw new Error('Clé, IV ou paquet chiffré invalide.');
       const cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-GCM'},false,['decrypt']);
-      let compressed;try{compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},cryptoKey,cipher)}catch{throw new Error('Authentification AES-GCM échouée ; les données locales restent inchangées.')}
-      let bytes;
-      try{
-        if(typeof DecompressionStream==='function'){
-          const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),chunks=[];let size=0;
-          while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>256000){await reader.cancel();throw new Error('Le JSON décompressé dépasse la limite de sécurité.')}chunks.push(part.value)}
-          const out=new Uint8Array(size);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.byteLength}bytes=out;
-        }else{
-          if(!window.fflate?.gunzipSync)throw new Error('Décompresseur gzip indisponible.');
-          const zipped=new Uint8Array(compressed);if(zipped.byteLength<18)throw new Error('Paquet gzip tronqué.');
-          const end=zipped.byteLength,declared=(zipped[end-4]|zipped[end-3]<<8|zipped[end-2]<<16|zipped[end-1]<<24)>>>0;
-          if(declared>256000)throw new Error('Le JSON décompressé dépasse la limite de sécurité.');
-          bytes=window.fflate.gunzipSync(zipped);if(bytes.byteLength!==declared||bytes.byteLength>256000)throw new Error('Taille gzip incohérente ou supérieure à la limite de sécurité.');
-        }
-      }catch(error){if(error?.message==='Le JSON décompressé dépasse la limite de sécurité.')throw error;throw new Error('Le paquet gzip est invalide ou ne peut pas être décompressé.')}
-      let raw;try{raw=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw new Error('Le JSON déchiffré est illisible ou n’est pas UTF-8 valide.')}
+      let raw;
+      if(parts[0]==='pk1'){
+        let packed;try{packed=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},cryptoKey,cipher))}catch{throw new Error('Authentification AES-GCM échouée ; les données locales restent inchangées.')}
+        if(packed.length<10||packed[0]!==89||packed[1]!==83||packed[2]!==80||packed[3]!==49)throw new Error('Paquet YS compact invalide.');
+        const view=new DataView(packed.buffer,packed.byteOffset,packed.byteLength),reportedCount=view.getUint32(4,false),count=view.getUint16(8,false);
+        if(count<1||count>500||reportedCount>500000||packed.length!==10+Math.ceil(count*66/8))throw new Error('Nombre ou taille du paquet YS compact invalide.');
+        const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',videos=[];
+        for(let i=0;i<count;i++){let id='';for(let c=0;c<11;c++){let value=0,bitOffset=(i*11+c)*6;for(let j=0;j<6;j++){const bit=bitOffset+j;value=(value<<1)|((packed[10+(bit>>3)]>>(7-(bit&7)))&1)}id+=alphabet[value]}videos.push({id,title:'Vidéo YouTube retrouvée',position:i})}
+        raw={version:1,playlistId:'YS',title:'Shorts enregistrés',reportedCount,videos};
+      }else{
+        let compressed;try{compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},cryptoKey,cipher)}catch{throw new Error('Authentification AES-GCM échouée ; les données locales restent inchangées.')}
+        let bytes;
+        try{
+          if(typeof DecompressionStream==='function'){
+            const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),chunks=[];let size=0;
+            while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>256000){await reader.cancel();throw new Error('Le JSON décompressé dépasse la limite de sécurité.')}chunks.push(part.value)}
+            const out=new Uint8Array(size);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.byteLength}bytes=out;
+          }else{
+            if(!window.fflate?.gunzipSync)throw new Error('Décompresseur gzip indisponible.');
+            const zipped=new Uint8Array(compressed);if(zipped.byteLength<18)throw new Error('Paquet gzip tronqué.');
+            const end=zipped.byteLength,declared=(zipped[end-4]|zipped[end-3]<<8|zipped[end-2]<<16|zipped[end-1]<<24)>>>0;
+            if(declared>256000)throw new Error('Le JSON décompressé dépasse la limite de sécurité.');
+            bytes=window.fflate.gunzipSync(zipped);if(bytes.byteLength!==declared||bytes.byteLength>256000)throw new Error('Taille gzip incohérente ou supérieure à la limite de sécurité.');
+          }
+        }catch(error){if(error?.message==='Le JSON décompressé dépasse la limite de sécurité.')throw error;throw new Error('Le paquet gzip est invalide ou ne peut pas être décompressé.')}
+        try{raw=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw new Error('Le JSON déchiffré est illisible ou n’est pas UTF-8 valide.')}
+      }
       const payload=YSPlaylistImport.validatePayload(raw);
       loadSavedPlaylists();if(!playlistStoreUsable)throw new Error('Stockage des playlists illisible ou indisponible ; aucun import effectué.');
       const old=loadPlaylistVideoSnapshot(YSPlaylistImport.PLAYLIST_ID),result=YSPlaylistImport.mergeRows(old,payload.videos),keyName=PLAYLIST_VIDEO_PREFIX+YSPlaylistImport.PLAYLIST_ID;
