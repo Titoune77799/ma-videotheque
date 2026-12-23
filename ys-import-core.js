@@ -7,7 +7,7 @@
 
   const PLAYLIST_ID = 'YS';
   const PLAYLIST_TITLE = 'Shorts enregistrés';
-  const MAX_VIDEOS = 100;
+  const MAX_VIDEOS = 500;
   const STORAGE_MAX = 500;
   const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,7 +40,7 @@
         value.version !== 1 || value.playlistId !== PLAYLIST_ID || value.title !== PLAYLIST_TITLE ||
         (!Number.isSafeInteger(value.reportedCount) || value.reportedCount < 0 || value.reportedCount > 500000) || !Array.isArray(value.videos) ||
         value.videos.length < 1 || value.videos.length > MAX_VIDEOS) {
-      throw new Error('Format YS invalide : version 1, playlist YS, un nombre annoncé valide et de 1 à 100 vidéos sont requis.');
+      throw new Error(`Format YS invalide : version 1, playlist YS, un nombre annoncé valide et de 1 à ${MAX_VIDEOS} vidéos sont requis.`);
     }
     const seen = new Set();
     const videos = value.videos.map(item => {

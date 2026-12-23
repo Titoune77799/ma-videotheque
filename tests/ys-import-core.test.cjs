@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const ys = require('../ys-import-core.js');
 
 const video = (suffix, extra = {}) => ({
@@ -19,17 +21,25 @@ const payload = (videos = [video('1')], overrides = {}) => ({
   ...overrides,
 });
 
-test('accepts only a bounded, explicitly partial YS payload', () => {
+test('accepts 391-entry and 500-entry YS payloads within the strict bound', () => {
   const input = payload([video('1', { availableDate: '2024-02-29' })]);
   assert.deepEqual(ys.validatePayload(input), input);
-  assert.equal(ys.MAX_VIDEOS, 100);
+  const makeBatch = size => Array.from({ length: size }, (_, i) => ({
+    id: `id${String(i).padStart(9, '0')}`,
+    title: `Video ${i}`,
+    position: i,
+  }));
+  const batch391 = payload(makeBatch(391), { reportedCount: 391 });
+  assert.equal(ys.validatePayload(batch391).videos.length, 391);
+  assert.equal(ys.validatePayload(payload(makeBatch(500), { reportedCount: 1200 })).videos.length, 500);
+  assert.equal(ys.MAX_VIDEOS, 500);
 });
 
-test('rejects a different playlist, altered reported count, extras, and >100 videos', () => {
+test('rejects a different playlist, altered reported count, extras, and >500 videos', () => {
   assert.throws(() => ys.validatePayload(payload([video('1')], { playlistId: 'WL' })), /Format YS invalide/);
   assert.throws(() => ys.validatePayload(payload([video('1')], { reportedCount: -1 })), /Format YS invalide/);
   assert.throws(() => ys.validatePayload({ ...payload(), groups: [] }), /Format YS invalide/);
-  const tooMany = Array.from({ length: 101 }, (_, i) => ({ id: `id${String(i).padStart(9, '0')}`, title: `V${i}`, position: i }));
+  const tooMany = Array.from({ length: 501 }, (_, i) => ({ id: `id${String(i).padStart(9, '0')}`, title: `V${i}`, position: i }));
   assert.throws(() => ys.validatePayload(payload(tooMany)), /Format YS invalide/);
 });
 
@@ -53,6 +63,21 @@ test('merges by video ID without overwriting or reordering existing YS rows', ()
   assert.deepEqual(result.videos.slice(0, 2), snapshot);
   assert.deepEqual(result.videos.map(row => row.id), ['abcdefghij1', 'abcdefghij2', 'abcdefghij3']);
   assert.deepEqual(prior, snapshot);
+});
+
+test('YS receiver storage scope leaves WL and unrelated data unchanged', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const start = page.indexOf('async function consumeYsInlineTransfer()');
+  const end = page.indexOf('\n  }', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const receiver = page.slice(start, end);
+  assert.match(receiver, /const old=loadPlaylistVideoSnapshot\(YSPlaylistImport\.PLAYLIST_ID\)/);
+  assert.match(receiver, /keyName=PLAYLIST_VIDEO_PREFIX\+YSPlaylistImport\.PLAYLIST_ID/);
+  assert.match(receiver, /localStorage\.setItem\(keyName/);
+  assert.match(receiver, /localStorage\.setItem\(PLAYLIST_KEY/);
+  assert.doesNotMatch(receiver, /PLAYLIST_VIDEO_PREFIX\s*\+\s*['"]WL['"]/);
+  assert.doesNotMatch(receiver, /watchlist-api-snapshot|bulkDb|watchLater/);
 });
 
 test('does not exceed the existing 500-video YS localStorage ceiling', () => {

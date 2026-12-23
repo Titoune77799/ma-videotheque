@@ -747,7 +747,12 @@ body{background:#0f0f0f;color:#f1f1f1}
       }
       savedPlaylists=updatedPlaylists;renderSavedPlaylists();
       const total=old.length+result.added;
-      $('#playlistStatus').textContent=`Import partiel de Shorts enregistrés : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${result.added} nouvelle(s) ajoutée(s), ${result.duplicates} déjà présente(s), ${total} au total dans Shorts enregistrés sur cet appareil. YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; ce lien ne contient qu’un échantillon d’au plus 100 vidéos visibles et ne constitue jamais un import complet. J’aime, WL, autres playlists et groupes inchangés.`;
+      const coverage=payload.videos.length<payload.reportedCount
+        ? `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le lien ne contient qu’un échantillon de ${payload.videos.length} vidéo(s), donc l’import reste partiel.`
+        : payload.videos.length===payload.reportedCount
+          ? `Le lot reçu correspond aux ${payload.reportedCount.toLocaleString('fr-FR')} vidéo(s) annoncées par YouTube lors de cette lecture.`
+          : `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le nombre reçu diffère du nombre annoncé.`;
+      $('#playlistStatus').textContent=`Import de Shorts enregistrés : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${result.added} nouvelle(s) ajoutée(s), ${result.duplicates} déjà présente(s), ${total} au total dans Shorts enregistrés sur cet appareil. ${coverage} J’aime, WL, autres playlists et groupes inchangés.`;
       $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
     }catch(error){$('#playlistStatus').textContent=`Transfert YS retiré de l’URL mais non importé : ${error?.message||'erreur de validation'}. Les données locales, J’aime, WL, autres playlists et groupes sont préservés ; réouvre le lien privé d’origine après correction.`}
   }
