@@ -65,19 +65,25 @@ test('merges by video ID without overwriting or reordering existing YS rows', ()
   assert.deepEqual(prior, snapshot);
 });
 
-test('YS receiver storage scope leaves WL and unrelated data unchanged', () => {
+test('YS receiver reuses the existing same-title playlist and preserves other groups', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const start = page.indexOf('async function consumeYsInlineTransfer()');
   const end = page.indexOf('\n  }', start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const receiver = page.slice(start, end);
-  assert.match(receiver, /const old=loadPlaylistVideoSnapshot\(YSPlaylistImport\.PLAYLIST_ID\)/);
-  assert.match(receiver, /keyName=PLAYLIST_VIDEO_PREFIX\+YSPlaylistImport\.PLAYLIST_ID/);
-  assert.match(receiver, /localStorage\.setItem\(keyName/);
+  assert.match(receiver, /sameTitle=savedPlaylists\.filter/);
+  assert.match(receiver, /existingRecords=sameTitle\.filter/);
+  assert.match(receiver, /existingRecords\.length>1/);
+  assert.match(receiver, /targetId=existingTarget\?\.id\|\|YSPlaylistImport\.PLAYLIST_ID/);
+  assert.match(receiver, /oldTarget=loadPlaylistVideoSnapshot\(targetId\),oldYs=targetId===YSPlaylistImport\.PLAYLIST_ID\?\[\]:loadPlaylistVideoSnapshot\(YSPlaylistImport\.PLAYLIST_ID\)/);
+  assert.match(receiver, /YSPlaylistImport\.mergeRows\(oldTarget,oldYs\)/);
+  assert.match(receiver, /localStorage\.setItem\(targetKey/);
+  assert.match(receiver, /localStorage\.removeItem\(ysKey\)/);
+  assert.match(receiver, /previousTargetRaw/);
   assert.match(receiver, /localStorage\.setItem\(PLAYLIST_KEY/);
   assert.doesNotMatch(receiver, /PLAYLIST_VIDEO_PREFIX\s*\+\s*['"]WL['"]/);
-  assert.doesNotMatch(receiver, /watchlist-api-snapshot|bulkDb|watchLater/);
+  assert.doesNotMatch(receiver, /watchlist-api-snapshot|bulkSavePage|watchLater/);
 });
 
 test('does not exceed the existing 500-video YS localStorage ceiling', () => {

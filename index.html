@@ -770,24 +770,40 @@ body{background:#0f0f0f;color:#f1f1f1}
       }
       const payload=YSPlaylistImport.validatePayload(raw);
       loadSavedPlaylists();if(!playlistStoreUsable)throw new Error('Stockage des playlists illisible ou indisponible ; aucun import effectué.');
-      const old=loadPlaylistVideoSnapshot(YSPlaylistImport.PLAYLIST_ID),result=YSPlaylistImport.mergeRows(old,payload.videos),keyName=PLAYLIST_VIDEO_PREFIX+YSPlaylistImport.PLAYLIST_ID;
-      const previousVideoRaw=localStorage.getItem(keyName),previousListRaw=localStorage.getItem(PLAYLIST_KEY),hasPlaylist=savedPlaylists.some(row=>row.id===YSPlaylistImport.PLAYLIST_ID);
-      const updatedPlaylists=hasPlaylist?savedPlaylists:[...savedPlaylists,{id:YSPlaylistImport.PLAYLIST_ID,title:YSPlaylistImport.PLAYLIST_TITLE,videoCount:payload.reportedCount}];
+      const titleKey=value=>String(value||'').normalize('NFC').trim().toLocaleLowerCase('fr-FR');
+      const sameTitle=savedPlaylists.filter(row=>row.id!=='LL'&&row.id!=='WL'&&titleKey(row.title)===titleKey(YSPlaylistImport.PLAYLIST_TITLE));
+      const existingRecords=sameTitle.filter(row=>row.id!==YSPlaylistImport.PLAYLIST_ID);
+      if(existingRecords.length>1)throw new Error('Plusieurs groupes existants portent ce titre ; aucun n’a été choisi et les données restent inchangées.');
+      const existingTarget=existingRecords[0]||savedPlaylists.find(row=>row.id===YSPlaylistImport.PLAYLIST_ID)||null;
+      const targetId=existingTarget?.id||YSPlaylistImport.PLAYLIST_ID,targetKey=PLAYLIST_VIDEO_PREFIX+targetId,ysKey=PLAYLIST_VIDEO_PREFIX+YSPlaylistImport.PLAYLIST_ID;
+      const oldTarget=loadPlaylistVideoSnapshot(targetId),oldYs=targetId===YSPlaylistImport.PLAYLIST_ID?[]:loadPlaylistVideoSnapshot(YSPlaylistImport.PLAYLIST_ID);
+      const migrated=targetId===YSPlaylistImport.PLAYLIST_ID?{videos:oldTarget,added:0,duplicates:0}:YSPlaylistImport.mergeRows(oldTarget,oldYs);
+      const result=YSPlaylistImport.mergeRows(migrated.videos,payload.videos),added=migrated.added+result.added,duplicates=migrated.duplicates+result.duplicates;
+      const targetMeta=existingTarget?{...existingTarget,videoCount:existingTarget.videoCount??payload.reportedCount}:{id:targetId,title:YSPlaylistImport.PLAYLIST_TITLE,videoCount:payload.reportedCount};
+      let updatedPlaylists=savedPlaylists.filter(row=>targetId===YSPlaylistImport.PLAYLIST_ID||row.id!==YSPlaylistImport.PLAYLIST_ID);
+      if(existingTarget)updatedPlaylists=updatedPlaylists.map(row=>row.id===targetId?targetMeta:row);else updatedPlaylists=[...updatedPlaylists,targetMeta];
+      if(updatedPlaylists.length>PLAYLIST_STORE_MAX)throw new Error('Capacité de stockage des playlists insuffisante ; aucun changement effectué.');
+      const previousTargetRaw=localStorage.getItem(targetKey),previousYsRaw=targetId===YSPlaylistImport.PLAYLIST_ID?previousTargetRaw:localStorage.getItem(ysKey),previousListRaw=localStorage.getItem(PLAYLIST_KEY);
       try{
-        if(result.added)localStorage.setItem(keyName,JSON.stringify(result.videos));
-        if(!hasPlaylist)localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updatedPlaylists));
+        if(added)localStorage.setItem(targetKey,JSON.stringify(result.videos));
+        if(JSON.stringify(updatedPlaylists)!==JSON.stringify(savedPlaylists))localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updatedPlaylists));
+        if(targetId!==YSPlaylistImport.PLAYLIST_ID)localStorage.removeItem(ysKey);
       }catch(writeError){
-        let rollbackFailed=false;try{if(previousVideoRaw===null)localStorage.removeItem(keyName);else localStorage.setItem(keyName,previousVideoRaw);if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}
-        throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie aussi la playlist YS après cette erreur.':'les valeurs antérieures ont été restaurées.'} ${writeError?.message||''}`);
+        let rollbackFailed=false;try{if(previousTargetRaw===null)localStorage.removeItem(targetKey);else localStorage.setItem(targetKey,previousTargetRaw);if(targetId!==YSPlaylistImport.PLAYLIST_ID){if(previousYsRaw===null)localStorage.removeItem(ysKey);else localStorage.setItem(ysKey,previousYsRaw)}if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}
+        throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie les deux groupes Shorts après cette erreur.':'les valeurs antérieures ont été restaurées.'} ${writeError?.message||''}`);
       }
       savedPlaylists=updatedPlaylists;renderSavedPlaylists();
-      const total=old.length+result.added;
+      if(targetId!==YSPlaylistImport.PLAYLIST_ID&&bulkSelectedId===YSPlaylistImport.PLAYLIST_ID){bulkSelectedId='';$('#bulkDetail').hidden=true}
+      void renderBulkCards();if(bulkSelectedId===targetId)void renderBulkItems();
+      const total=result.videos.length;
       const coverage=payload.videos.length<payload.reportedCount
         ? `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le lien ne contient qu’un échantillon de ${payload.videos.length} vidéo(s), donc l’import reste partiel.`
         : payload.videos.length===payload.reportedCount
           ? `Le lot reçu correspond aux ${payload.reportedCount.toLocaleString('fr-FR')} vidéo(s) annoncées par YouTube lors de cette lecture.`
           : `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le nombre reçu diffère du nombre annoncé.`;
-      $('#playlistStatus').textContent=`Import de Shorts enregistrés : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${result.added} nouvelle(s) ajoutée(s), ${result.duplicates} déjà présente(s), ${total} au total dans Shorts enregistrés sur cet appareil. ${coverage} J’aime, WL, autres playlists et groupes inchangés.`;
+      const destination=targetId===YSPlaylistImport.PLAYLIST_ID?'Shorts enregistrés':`la playlist existante « ${targetMeta.title} »`;
+      const consolidation=targetId===YSPlaylistImport.PLAYLIST_ID?'':` Le groupe YS en doublon a été retiré après copie de ses vidéos dans la playlist existante.`;
+      $('#playlistStatus').textContent=`Import de Shorts enregistrés dans ${destination} : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${added} nouvelle(s) ajoutée(s), ${duplicates} déjà présente(s), ${total} au total dans ce groupe sur cet appareil. ${coverage}${consolidation} J’aime, WL et autres playlists distinctes inchangés.`;
       $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
       }catch(error){$('#playlistStatus').textContent=`Transfert YS retiré de l’URL mais non importé : ${error?.message||'erreur de validation'}. Les données locales, J’aime, WL, autres playlists et groupes sont préservés ; réouvre le lien privé d’origine après correction.`;$('#playlistStatus').scrollIntoView({behavior:'smooth',block:'center'})}
   }
