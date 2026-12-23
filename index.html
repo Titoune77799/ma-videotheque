@@ -926,11 +926,11 @@ body{background:#0f0f0f;color:#f1f1f1}
   async function consolidateExistingShortsGroups(){
     if(!bulkDb)throw new Error('Base IndexedDB distincte indisponible.');
     loadSavedPlaylists();if(!playlistStoreUsable)return false;
-    const titleKey=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' '),canonicalTitle=titleKey(YSPlaylistImport.PLAYLIST_TITLE);
-    const metadata=await new Promise((resolve,reject)=>{const request=bulkDb.transaction(BULK_META,'readonly').objectStore(BULK_META).getAll();request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error||new Error('Lecture des métadonnées IndexedDB impossible.'))}),metaById=new Map(metadata.map(row=>[row.playlistId,row]));
-    const matches=savedPlaylists.filter(row=>row.id!=='LL'&&row.id!=='WL'&&(row.id===YSPlaylistImport.PLAYLIST_ID||titleKey(row.title)===canonicalTitle||titleKey(metaById.get(row.id)?.title)===canonicalTitle));
+    const titleKey=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' '),canonicalTitle=titleKey(YSPlaylistImport.PLAYLIST_TITLE),legacyAliases=new Set([titleKey('The king speech make it England')]);
+    const metadata=await new Promise((resolve,reject)=>{const request=bulkDb.transaction(BULK_META,'readonly').objectStore(BULK_META).getAll();request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error||new Error('Lecture des métadonnées IndexedDB impossible.'))}),metaById=new Map(metadata.map(row=>[row.playlistId,row])),metadataTitle=row=>titleKey(metaById.get(row.id)?.title);
+    const matches=savedPlaylists.filter(row=>{if(row.id==='LL'||row.id==='WL')return false;const titles=[titleKey(row.title),metadataTitle(row)];return row.id===YSPlaylistImport.PLAYLIST_ID||titles.some(value=>value===canonicalTitle||legacyAliases.has(value))});
     if(matches.length<2)return false;
-    const target=matches.find(row=>row.id!==YSPlaylistImport.PLAYLIST_ID)||matches[0],targetId=target.id,sourceIds=matches.filter(row=>row.id!==targetId).map(row=>row.id),ids=[targetId,...sourceIds],oldSnapshots=new Map();
+    const target=matches.find(row=>titleKey(row.title)===canonicalTitle)||matches.find(row=>metadataTitle(row)===canonicalTitle)||matches.find(row=>row.id===YSPlaylistImport.PLAYLIST_ID)||matches[0],targetId=target.id,sourceIds=matches.filter(row=>row.id!==targetId).map(row=>row.id),ids=[targetId,...sourceIds],oldSnapshots=new Map();
     let legacyRows=loadPlaylistVideoSnapshot(targetId);oldSnapshots.set(targetId,localStorage.getItem(PLAYLIST_VIDEO_PREFIX+targetId));
     for(const sourceId of sourceIds){oldSnapshots.set(sourceId,localStorage.getItem(PLAYLIST_VIDEO_PREFIX+sourceId));legacyRows=YSPlaylistImport.mergeRows(legacyRows,loadPlaylistVideoSnapshot(sourceId)).videos}
     const updatedPlaylists=savedPlaylists.filter(row=>!sourceIds.includes(row.id)),previousListRaw=localStorage.getItem(PLAYLIST_KEY);

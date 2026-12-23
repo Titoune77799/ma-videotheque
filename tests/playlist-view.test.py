@@ -173,9 +173,10 @@ with sync_playwright() as p:
     startup_page.on('pageerror', lambda exc: startup_errors.append(str(exc)))
     startup_page.add_init_script('''(() => {
       localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([
-        {id:'PLauto0001',title:'Shorts enregistrés',videoCount:3},{id:'PLauto0002',title:'Titre local divergent',videoCount:3},
+        {id:'PLking0001',title:'The king speech make it England',videoCount:1},{id:'PLauto0001',title:'Shorts enregistrés',videoCount:3},{id:'PLauto0002',title:'Titre local divergent',videoCount:3},
         {id:'YS',title:'Shorts enregistrés',videoCount:3},{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}
       ]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLking0001',JSON.stringify([{id:'legacyid004',title:'Short à conserver du groupe mal libellé',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLauto0001',JSON.stringify([{id:'legacyid001',title:'Short legacy cible',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLauto0002',JSON.stringify([{id:'legacyid002',title:'Short legacy doublon',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'legacyid003',title:'Short legacy YS',position:0}]));
@@ -185,11 +186,11 @@ with sync_playwright() as p:
     startup_page.goto(url + '#ys-inline=not-a-valid-transfer', wait_until='domcontentloaded')
     startup_page.wait_for_selector('#pairingImportBtn:not([disabled])')
     startup_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('Transfert YS retiré de l’URL mais non importé')")
-    assert startup_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 4, 'An incoming YS fragment must skip startup consolidation'
+    assert startup_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 5, 'An incoming YS fragment must skip startup consolidation'
     startup_page.evaluate('''async () => {
       await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
-        for(const id of ['PLauto0001','PLauto0002','YS','PLmusic0001'])meta.put({playlistId:id,title:id==='PLmusic0001'?'Musique':'Shorts enregistrés',status:'complete',nextPageToken:''});
-        const rows=[['PLauto0001','target0','bulkauto001',0],['PLauto0002','source0','bulkauto001',0],['PLauto0002','source1','bulkauto002',1],['YS','ys0','bulkauto003',0],['PLmusic0001','music0','musicvideo1',0]];
+        for(const id of ['PLauto0001','PLauto0002','PLking0001','YS','PLmusic0001'])meta.put({playlistId:id,title:id==='PLmusic0001'?'Musique':id==='PLking0001'?'The king speech make it England':'Shorts enregistrés',status:'complete',nextPageToken:''});
+        const rows=[['PLauto0001','target0','bulkauto001',0],['PLauto0002','source0','bulkauto001',0],['PLauto0002','source1','bulkauto002',1],['PLking0001','king0','bulkking001',0],['YS','ys0','bulkauto003',0],['YS','ys1','bulkauto004',1],['PLmusic0001','music0','musicvideo1',0]];
         for(const [playlistId,itemKey,videoId,position] of rows)items.put({playlistId,itemKey,videoId,title:videoId,position,sortPosition:position});
         tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};req.onerror=()=>reject(req.error)});
     }''')
@@ -205,17 +206,17 @@ with sync_playwright() as p:
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),
       musicSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001'),
-      shortsSnapshots:['PLauto0001','PLauto0002','YS'].map(id=>localStorage.getItem('ma-videotheque-playlist-videos-v1:'+id)),
+      shortsSnapshots:['PLauto0001','PLauto0002','PLking0001','YS'].map(id=>localStorage.getItem('ma-videotheque-playlist-videos-v1:'+id)),
       bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
     })''')
     assert [row['id'] for row in startup_after['lists']] == ['PLauto0001','PLmusic0001','WL']
     assert startup_after['wl'] == wl_startup_before
     assert startup_after['musicSnapshot'] == music_startup_before
-    assert startup_after['shortsSnapshots'] == [None,None,None]
-    assert sorted(row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001') == sorted(['bulkauto001','bulkauto002','bulkauto003','legacyid001','legacyid002','legacyid003'])
-    assert len([row for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001']) == 6
-    assert not [row for row in startup_after['bulk']['items'] if row['playlistId'] in ['PLauto0002','YS']]
-    assert not [row for row in startup_after['bulk']['meta'] if row['playlistId'] in ['PLauto0002','YS']]
+    assert startup_after['shortsSnapshots'] == [None,None,None,None]
+    assert sorted(row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001') == sorted(['bulkauto001','bulkauto002','bulkauto003','bulkauto004','bulkking001','legacyid001','legacyid002','legacyid003','legacyid004'])
+    assert len([row for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001']) == 9
+    assert not [row for row in startup_after['bulk']['items'] if row['playlistId'] in ['PLauto0002','PLking0001','YS']]
+    assert not [row for row in startup_after['bulk']['meta'] if row['playlistId'] in ['PLauto0002','PLking0001','YS']]
     assert [row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLmusic0001'] == ['musicvideo1']
     assert not startup_errors, startup_errors
     startup_context.close()
