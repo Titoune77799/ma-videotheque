@@ -77,21 +77,29 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3")
     assert page.locator('#playlistGrid').get_by_text('À voir demain').count() == 1
     assert not errors, errors
-    # Confirmed same-playlist case: copy YS plus the private batch into the existing YouTube record.
+    # Confirmed same-playlist case: collapse multiple cards and migrate both legacy and IndexedDB contents.
     merge_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
     merge_page = merge_context.new_page()
     merge_errors = []
     merge_page.on('pageerror', lambda exc: merge_errors.append(str(exc)))
     merge_page.add_init_script('''(() => {
-      const lists=[{id:'PLshorts0001',title:'Shorts enregistrés',videoCount:3},{id:'YS',title:'Shorts enregistrés',videoCount:3},{id:'PLother0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}];
+      const lists=[{id:'PLshorts0001',title:'Shorts enregistrés',videoCount:3},{id:'PLshorts0002',title:'SHORTS ENREGISTRÉS',videoCount:3},{id:'YS',title:'Shorts enregistrés',videoCount:3},{id:'PLother0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}];
       localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify(lists));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLshorts0001',JSON.stringify([{id:'prevideo001',title:'Déjà présente',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLshorts0002',JSON.stringify([{id:'legacy00002',title:'Short du doublon 2',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'short000001',title:'Short historique',position:0},{id:'short000004',title:'Autre short historique',position:1}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLother0001',JSON.stringify([{id:'other000001',title:'Musique à garder',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify([{id:'watchvideo1',title:'À voir demain',position:0}]));
     })();''')
     merge_page.goto(url, wait_until='domcontentloaded')
     merge_page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    merge_page.evaluate('''async () => {
+      await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
+        for(const id of ['PLshorts0001','PLshorts0002','YS','PLother0001'])meta.put({playlistId:id,title:id==='PLother0001'?'Musique':'Shorts enregistrés',status:'complete',nextPageToken:''});
+        const rows=[['PLshorts0001','target0','bulkshort01',0],['PLshorts0002','source0','bulkshort01',0],['PLshorts0002','source1','bulkshort02',1],['YS','ys0','bulkshort02',0],['YS','ys1','bulkshort03',1],['PLother0001','other0','other000002',0]];
+        for(const [playlistId,itemKey,videoId,position] of rows)items.put({playlistId,itemKey,videoId,title:videoId,position,sortPosition:position});
+        tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};req.onerror=()=>reject(req.error)});
+    }''')
     fragment = merge_page.evaluate('''async () => {
       const payload={version:1,playlistId:'YS',title:'Shorts enregistrés',reportedCount:3,videos:[
         {id:'short000001',title:'Short 1',position:0},{id:'short000002',title:'Short 2',position:1},{id:'short000003',title:'Short 3',position:2}
@@ -108,33 +116,30 @@ with sync_playwright() as p:
     merge_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('dans la playlist existante') || document.querySelector('#playlistStatus').textContent.includes('Transfert YS retiré de l’URL mais non importé')")
     status = merge_page.locator('#playlistStatus').inner_text()
     assert 'dans la playlist existante' in status, status
-    merge_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLshorts0001\\\"]') && !document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"YS\\\"]')")
-    merged = merge_page.evaluate('''() => ({
+    merge_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLshorts0001\\\"]') && !document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLshorts0002\\\"]') && !document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"YS\\\"]')")
+    merged = merge_page.evaluate('''async () => ({
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       target:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:PLshorts0001')),
+      source2:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLshorts0002'),
       ys:localStorage.getItem('ma-videotheque-playlist-videos-v1:YS'),
       other:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:PLother0001')),
       wl:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:WL')),
-      status:document.querySelector('#playlistStatus').textContent
+      status:document.querySelector('#playlistStatus').textContent,
+      bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
     })''')
     assert [row['id'] for row in merged['lists']] == ['PLshorts0001','PLother0001','WL']
-    assert [row['id'] for row in merged['target']] == ['prevideo001','short000001','short000004','short000002','short000003']
+    assert merged['target'] is None and merged['source2'] is None
     assert merged['ys'] is None
     assert merged['other'] == [{'id':'other000001','title':'Musique à garder','position':0}]
     assert merged['wl'] == [{'id':'watchvideo1','title':'À voir demain','position':0}]
-    assert '4 nouvelle(s) ajoutée(s)' in merged['status'] and '1 déjà présente(s)' in merged['status'] and '5 au total' in merged['status']
-    # An IndexedDB-backed YS duplicate must never be hidden without migrating its contents.
-    merge_page.evaluate('''async () => {
-      const lists=JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1'));
-      lists.push({id:'YS',title:'Shorts enregistrés'});
-      localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify(lists));
-      await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction('items','readwrite');tx.objectStore('items').put({playlistId:'YS',itemKey:'stored-item',videoId:'short000004',title:'À conserver',position:0,sortPosition:0});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)}});
-    }''')
-    before_block = merge_page.evaluate('() => ({...localStorage})')
-    merge_page.evaluate('(fragment) => {location.hash=fragment}', fragment)
-    merge_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('Le groupe YS contient aussi des vidéos')")
-    assert merge_page.evaluate('() => ({...localStorage})') == before_block
+    assert sorted(row['videoId'] for row in merged['bulk']['items'] if row['playlistId']=='PLshorts0001') == sorted(['bulkshort01','bulkshort02','bulkshort03','prevideo001','legacy00002','short000001','short000004','short000002','short000003'])
+    assert len([row for row in merged['bulk']['items'] if row['playlistId']=='PLshorts0001']) == 9
+    assert not [row for row in merged['bulk']['items'] if row['playlistId'] in ['PLshorts0002','YS']]
+    assert not [row for row in merged['bulk']['meta'] if row['playlistId'] in ['PLshorts0002','YS']]
+    assert [row['videoId'] for row in merged['bulk']['items'] if row['playlistId']=='PLother0001'] == ['other000002']
+    assert '2 nouvelle(s) ajoutée(s)' in merged['status'] and '1 déjà présente(s)' in merged['status'] and '9 au total' in merged['status']
+    assert '2 groupe(s) Shorts confirmé(s) identique(s)' in merged['status']
     assert not merge_errors, merge_errors
-    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration et consolidation Shorts sans perte')
+    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration et consolidation multi-doublon Shorts sans perte')
     browser.close()
 server.shutdown()

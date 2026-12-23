@@ -772,42 +772,40 @@ body{background:#0f0f0f;color:#f1f1f1}
       loadSavedPlaylists();if(!playlistStoreUsable)throw new Error('Stockage des playlists illisible ou indisponible ; aucun import effectué.');
       const titleKey=value=>String(value||'').normalize('NFC').trim().toLocaleLowerCase('fr-FR');
       const sameTitle=savedPlaylists.filter(row=>row.id!=='LL'&&row.id!=='WL'&&titleKey(row.title)===titleKey(YSPlaylistImport.PLAYLIST_TITLE));
-      const existingRecords=sameTitle.filter(row=>row.id!==YSPlaylistImport.PLAYLIST_ID);
-      if(existingRecords.length>1)throw new Error('Plusieurs groupes existants portent ce titre ; aucun n’a été choisi et les données restent inchangées.');
-      const existingTarget=existingRecords[0]||savedPlaylists.find(row=>row.id===YSPlaylistImport.PLAYLIST_ID)||null;
-      const targetId=existingTarget?.id||YSPlaylistImport.PLAYLIST_ID,targetKey=PLAYLIST_VIDEO_PREFIX+targetId,ysKey=PLAYLIST_VIDEO_PREFIX+YSPlaylistImport.PLAYLIST_ID;
-      if(targetId!==YSPlaylistImport.PLAYLIST_ID){
-        const inspectDb=bulkDb||await openBulkDb();
-        const ysBulkCount=await new Promise((resolve,reject)=>{const tx=inspectDb.transaction(BULK_ITEMS,'readonly'),req=tx.objectStore(BULK_ITEMS).count(IDBKeyRange.bound([YSPlaylistImport.PLAYLIST_ID,''],[YSPlaylistImport.PLAYLIST_ID,'\uffff']));req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Contrôle du groupe YS impossible.'))});
-        if(ysBulkCount)throw new Error('Le groupe YS contient aussi des vidéos dans la base des playlists ; aucun groupe n’a été retiré et aucune donnée n’a été modifiée.');
-      }
-      const oldTarget=loadPlaylistVideoSnapshot(targetId),oldYs=targetId===YSPlaylistImport.PLAYLIST_ID?[]:loadPlaylistVideoSnapshot(YSPlaylistImport.PLAYLIST_ID);
-      const migrated=targetId===YSPlaylistImport.PLAYLIST_ID?{videos:oldTarget,added:0,duplicates:0}:YSPlaylistImport.mergeRows(oldTarget,oldYs);
-      const result=YSPlaylistImport.mergeRows(migrated.videos,payload.videos),added=migrated.added+result.added,duplicates=migrated.duplicates+result.duplicates;
+      const existingTarget=sameTitle.find(row=>row.id!==YSPlaylistImport.PLAYLIST_ID)||savedPlaylists.find(row=>row.id===YSPlaylistImport.PLAYLIST_ID)||null;
+      const targetId=existingTarget?.id||YSPlaylistImport.PLAYLIST_ID,targetKey=PLAYLIST_VIDEO_PREFIX+targetId;
+      const sourceIds=[...new Set(sameTitle.map(row=>row.id).filter(id=>id!==targetId))];
+      const oldTarget=loadPlaylistVideoSnapshot(targetId),previousVideoRaws=new Map([[targetId,localStorage.getItem(targetKey)] ]);
+      let legacyRows=oldTarget,legacyAdded=0,legacyDuplicates=0;
+      for(const sourceId of sourceIds){const sourceKey=PLAYLIST_VIDEO_PREFIX+sourceId;previousVideoRaws.set(sourceId,localStorage.getItem(sourceKey));const merged=YSPlaylistImport.mergeRows(legacyRows,loadPlaylistVideoSnapshot(sourceId));legacyRows=merged.videos;legacyAdded+=merged.added;legacyDuplicates+=merged.duplicates}
+      const result=YSPlaylistImport.mergeRows(legacyRows,payload.videos);
       const targetMeta=existingTarget?{...existingTarget,videoCount:existingTarget.videoCount??payload.reportedCount}:{id:targetId,title:YSPlaylistImport.PLAYLIST_TITLE,videoCount:payload.reportedCount};
-      let updatedPlaylists=savedPlaylists.filter(row=>targetId===YSPlaylistImport.PLAYLIST_ID||row.id!==YSPlaylistImport.PLAYLIST_ID);
+      let updatedPlaylists=savedPlaylists.filter(row=>!sourceIds.includes(row.id));
       if(existingTarget)updatedPlaylists=updatedPlaylists.map(row=>row.id===targetId?targetMeta:row);else updatedPlaylists=[...updatedPlaylists,targetMeta];
       if(updatedPlaylists.length>PLAYLIST_STORE_MAX)throw new Error('Capacité de stockage des playlists insuffisante ; aucun changement effectué.');
-      const previousTargetRaw=localStorage.getItem(targetKey),previousYsRaw=targetId===YSPlaylistImport.PLAYLIST_ID?previousTargetRaw:localStorage.getItem(ysKey),previousListRaw=localStorage.getItem(PLAYLIST_KEY);
+      const bulkMigration=await consolidateBulkPlaylistGroups(targetId,sourceIds,targetMeta.title,legacyRows,payload.videos);
+      const added=bulkMigration.hasBulkRows?bulkMigration.payloadAdded:legacyAdded+result.added;
+      const duplicates=bulkMigration.hasBulkRows?payload.videos.length-bulkMigration.payloadAdded:legacyDuplicates+result.duplicates;
+      const total=bulkMigration.hasBulkRows?bulkMigration.total:result.videos.length;
+      const previousListRaw=localStorage.getItem(PLAYLIST_KEY);
       try{
-        if(added)localStorage.setItem(targetKey,JSON.stringify(result.videos));
+        if(bulkMigration.hasBulkRows){for(const id of [targetId,...sourceIds])localStorage.removeItem(PLAYLIST_VIDEO_PREFIX+id)}
+        else{if(result.videos.length)localStorage.setItem(targetKey,JSON.stringify(result.videos));for(const id of sourceIds)localStorage.removeItem(PLAYLIST_VIDEO_PREFIX+id)}
         if(JSON.stringify(updatedPlaylists)!==JSON.stringify(savedPlaylists))localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updatedPlaylists));
-        if(targetId!==YSPlaylistImport.PLAYLIST_ID)localStorage.removeItem(ysKey);
       }catch(writeError){
-        let rollbackFailed=false;try{if(previousTargetRaw===null)localStorage.removeItem(targetKey);else localStorage.setItem(targetKey,previousTargetRaw);if(targetId!==YSPlaylistImport.PLAYLIST_ID){if(previousYsRaw===null)localStorage.removeItem(ysKey);else localStorage.setItem(ysKey,previousYsRaw)}if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}
-        throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie les deux groupes Shorts après cette erreur.':'les valeurs antérieures ont été restaurées.'} ${writeError?.message||''}`);
+        let rollbackFailed=false;try{for(const [id,value] of previousVideoRaws){const key=PLAYLIST_VIDEO_PREFIX+id;if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)}if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}
+        throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie le groupe Shorts consolidé après cette erreur.':'les valeurs locales antérieures ont été restaurées.'} ${writeError?.message||''}`);
       }
       savedPlaylists=updatedPlaylists;renderSavedPlaylists();
-      if(targetId!==YSPlaylistImport.PLAYLIST_ID&&bulkSelectedId===YSPlaylistImport.PLAYLIST_ID){bulkSelectedId='';$('#bulkDetail').hidden=true}
+      if(sourceIds.includes(bulkSelectedId)){bulkSelectedId='';$('#bulkDetail').hidden=true}
       void renderBulkCards();if(bulkSelectedId===targetId)void renderBulkItems();
-      const total=result.videos.length;
       const coverage=payload.videos.length<payload.reportedCount
         ? `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le lien ne contient qu’un échantillon de ${payload.videos.length} vidéo(s), donc l’import reste partiel.`
         : payload.videos.length===payload.reportedCount
           ? `Le lot reçu correspond aux ${payload.reportedCount.toLocaleString('fr-FR')} vidéo(s) annoncées par YouTube lors de cette lecture.`
           : `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le nombre reçu diffère du nombre annoncé.`;
       const destination=targetId===YSPlaylistImport.PLAYLIST_ID?'Shorts enregistrés':`la playlist existante « ${targetMeta.title} »`;
-      const consolidation=targetId===YSPlaylistImport.PLAYLIST_ID?'':` Le groupe YS en doublon a été retiré après copie de ses vidéos dans la playlist existante.`;
+      const consolidation=sourceIds.length?` ${sourceIds.length.toLocaleString('fr-FR')} groupe(s) Shorts confirmé(s) identique(s) consolidé(s) dans cette seule carte ; leurs vidéos ont été conservées.`:'';
       $('#playlistStatus').textContent=`Import de Shorts enregistrés dans ${destination} : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${added} nouvelle(s) ajoutée(s), ${duplicates} déjà présente(s), ${total} au total dans ce groupe sur cet appareil. ${coverage}${consolidation} J’aime, WL et autres playlists distinctes inchangés.`;
       $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
       }catch(error){$('#playlistStatus').textContent=`Transfert YS retiré de l’URL mais non importé : ${error?.message||'erreur de validation'}. Les données locales, J’aime, WL, autres playlists et groupes sont préservés ; réouvre le lien privé d’origine après correction.`;$('#playlistStatus').scrollIntoView({behavior:'smooth',block:'center'})}
@@ -875,6 +873,37 @@ body{background:#0f0f0f;color:#f1f1f1}
   function bulkPutMeta(row){return new Promise((resolve,reject)=>{const tx=bulkDb.transaction(BULK_META,'readwrite');tx.objectStore(BULK_META).put(row);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Écriture du point de reprise impossible'));tx.onabort=()=>reject(tx.error||new Error('Transaction annulée'))})}
   function bulkCount(id){return new Promise((resolve,reject)=>{const idx=bulkDb.transaction(BULK_ITEMS,'readonly').objectStore(BULK_ITEMS).index('byPlaylistOrder'),range=IDBKeyRange.bound([id,0,''],[id,Number.MAX_SAFE_INTEGER,'\uffff']);const r=idx.count(range);r.onsuccess=()=>resolve(r.result||0);r.onerror=()=>reject(r.error)})}
   function bulkReadPage(id,offset,limit){return new Promise((resolve,reject)=>{const tx=bulkDb.transaction(BULK_ITEMS,'readonly'),idx=tx.objectStore(BULK_ITEMS).index('byPlaylistOrder'),range=IDBKeyRange.bound([id,0,''],[id,Number.MAX_SAFE_INTEGER,'\uffff']),rows=[];let total=0;const countReq=idx.count(range);countReq.onsuccess=()=>{total=countReq.result||0;const req=idx.openCursor(range);let skipped=0;req.onsuccess=()=>{const cursor=req.result;if(!cursor){resolve({rows,total});return}if(skipped<offset){skipped++;cursor.continue();return}if(rows.length<limit){rows.push(cursor.value);cursor.continue();return}resolve({rows,total})};req.onerror=()=>reject(req.error)};countReq.onerror=()=>reject(countReq.error)})}
+  async function consolidateBulkPlaylistGroups(targetId,sourceIds,title,legacyRows,payloadRows){
+    const db=bulkDb||await openBulkDb();bulkDb=db;
+    const ids=[targetId,...sourceIds],snapshots=await Promise.all(ids.map(async id=>{const count=await bulkCount(id);if(count>100000)throw new Error('Le groupe contient trop d’éléments pour une consolidation sûre ; rien n’a été retiré.');const page=await bulkReadPage(id,0,count);if(page.rows.length!==count)throw new Error('Lecture incomplète d’un groupe IndexedDB ; les groupes restent intacts.');return{id,rows:page.rows,meta:await bulkGetMeta(id)}}));
+    const hasBulkRows=snapshots.some(snapshot=>snapshot.rows.length),targetMeta=snapshots[0].meta,adoptMeta=targetMeta||snapshots.slice(1).find(snapshot=>snapshot.meta)?.meta||null;
+    if(!hasBulkRows){
+      if(sourceIds.length)await new Promise((resolve,reject)=>{const tx=db.transaction(BULK_META,'readwrite'),store=tx.objectStore(BULK_META);for(const id of sourceIds)store.delete(id);if(!targetMeta&&adoptMeta)store.put({...adoptMeta,playlistId:targetId,title:title||adoptMeta.title,updatedAt:Date.now()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Consolidation des métadonnées IndexedDB impossible.'));tx.onabort=()=>reject(tx.error||new Error('Transaction de métadonnées annulée.'))});
+      return{hasBulkRows:false,total:0,payloadAdded:0};
+    }
+    const targetRows=snapshots[0].rows,keys=new Map(targetRows.map(row=>[String(row.itemKey),row])),videoIds=new Set(targetRows.map(row=>String(row.videoId||'')).filter(id=>/^[A-Za-z0-9_-]{11}$/.test(id))),additions=[];
+    let payloadAdded=0;
+    for(let sourceIndex=1;sourceIndex<snapshots.length;sourceIndex++)for(const row of snapshots[sourceIndex].rows){
+      if(typeof row.itemKey!=='string'||!row.itemKey)throw new Error('Une entrée IndexedDB n’a pas de clé exploitable ; aucun groupe n’a été retiré.');
+      const sourceVideoId=String(row.videoId||'');if(/^[A-Za-z0-9_-]{11}$/.test(sourceVideoId)&&videoIds.has(sourceVideoId))continue;
+      let itemKey=row.itemKey,existing=keys.get(itemKey);
+      if(existing&&existing.videoId===row.videoId&&existing.position===row.position)continue;
+      if(existing){const base=`migrated:${sourceIndex}:${row.itemKey}`;itemKey=base.slice(0,256);let suffix=1;while(keys.has(itemKey)){const tail=`:${suffix++}`;itemKey=base.slice(0,256-tail.length)+tail}}
+      const copy={...row,playlistId:targetId,itemKey};keys.set(itemKey,copy);additions.push(copy);
+      if(/^[A-Za-z0-9_-]{11}$/.test(sourceVideoId))videoIds.add(sourceVideoId);
+    }
+    const addVideo=(row,isPayload)=>{
+      const id=String(row.id||'');if(!/^[A-Za-z0-9_-]{11}$/.test(id)||videoIds.has(id))return false;
+      const base=`ys:${id}`;let itemKey=base,suffix=1;while(keys.has(itemKey))itemKey=`${base}:${suffix++}`;
+      const item={playlistId:targetId,itemKey,title:String(row.title||'Vidéo YouTube retrouvée').slice(0,500),videoId:id,position:row.position,sortPosition:Number.isSafeInteger(row.position)?row.position:Number.MAX_SAFE_INTEGER,addedAt:'',videoPublishedAt:'',receivedAt:Date.now()};
+      keys.set(itemKey,item);videoIds.add(id);additions.push(item);if(isPayload)payloadAdded++;return true;
+    };
+    for(const row of legacyRows)addVideo(row,false);
+    for(const row of payloadRows)addVideo(row,true);
+    const total=targetRows.length+additions.length;
+    await new Promise((resolve,reject)=>{const tx=db.transaction([BULK_META,BULK_ITEMS],'readwrite'),items=tx.objectStore(BULK_ITEMS),meta=tx.objectStore(BULK_META);for(const row of additions)items.add(row);for(let i=1;i<snapshots.length;i++){for(const row of snapshots[i].rows)items.delete([snapshots[i].id,row.itemKey]);meta.delete(snapshots[i].id)}if(!targetMeta&&adoptMeta)meta.put({...adoptMeta,playlistId:targetId,title:title||adoptMeta.title,updatedAt:Date.now()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Écriture IndexedDB impossible ; les groupes source sont conservés.'));tx.onabort=()=>reject(tx.error||new Error('Transaction IndexedDB annulée ; les groupes source sont conservés.'))});
+    return{hasBulkRows:true,total,payloadAdded};
+  }
   function bulkSavePage(playlist,items,nextToken,received,status,errorMessage=''){
     return new Promise((resolve,reject)=>{const tx=bulkDb.transaction([BULK_META,BULK_ITEMS],'readwrite'),itemStore=tx.objectStore(BULK_ITEMS),metaStore=tx.objectStore(BULK_META),now=Date.now();
       // Add-only merge: retain the first saved row for a playlist item; page checkpoint commits atomically with new rows.
