@@ -92,7 +92,7 @@ with sync_playwright() as p:
     })();''')
     merge_page.goto(url, wait_until='domcontentloaded')
     merge_page.wait_for_selector('#pairingImportBtn:not([disabled])')
-    merge_page.evaluate('''async () => {
+    fragment = merge_page.evaluate('''async () => {
       const payload={version:1,playlistId:'YS',title:'Shorts enregistrés',reportedCount:3,videos:[
         {id:'short000001',title:'Short 1',position:0},{id:'short000002',title:'Short 2',position:1},{id:'short000003',title:'Short 3',position:2}
       ]};
@@ -101,7 +101,9 @@ with sync_playwright() as p:
       const zipped=await new Response(new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
       const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,zipped);
       const b64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
-      location.hash='ys-inline='+['gz1',b64url(keyBytes),b64url(iv),b64url(ciphertext)].join('.');
+      const fragment='ys-inline='+['gz1',b64url(keyBytes),b64url(iv),b64url(ciphertext)].join('.');
+      location.hash=fragment;
+      return fragment;
     }''')
     merge_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('dans la playlist existante') || document.querySelector('#playlistStatus').textContent.includes('Transfert YS retiré de l’URL mais non importé')")
     status = merge_page.locator('#playlistStatus').inner_text()
@@ -121,6 +123,17 @@ with sync_playwright() as p:
     assert merged['other'] == [{'id':'other000001','title':'Musique à garder','position':0}]
     assert merged['wl'] == [{'id':'watchvideo1','title':'À voir demain','position':0}]
     assert '4 nouvelle(s) ajoutée(s)' in merged['status'] and '1 déjà présente(s)' in merged['status'] and '5 au total' in merged['status']
+    # An IndexedDB-backed YS duplicate must never be hidden without migrating its contents.
+    merge_page.evaluate('''async () => {
+      const lists=JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1'));
+      lists.push({id:'YS',title:'Shorts enregistrés'});
+      localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify(lists));
+      await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction('items','readwrite');tx.objectStore('items').put({playlistId:'YS',itemKey:'stored-item',videoId:'short000004',title:'À conserver',position:0,sortPosition:0});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)}});
+    }''')
+    before_block = merge_page.evaluate('() => ({...localStorage})')
+    merge_page.evaluate('(fragment) => {location.hash=fragment}', fragment)
+    merge_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('Le groupe YS contient aussi des vidéos')")
+    assert merge_page.evaluate('() => ({...localStorage})') == before_block
     assert not merge_errors, merge_errors
     print('PASS: navigation unique, playlists séparées, pagination/WL/restauration et consolidation Shorts sans perte')
     browser.close()

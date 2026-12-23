@@ -776,6 +776,11 @@ body{background:#0f0f0f;color:#f1f1f1}
       if(existingRecords.length>1)throw new Error('Plusieurs groupes existants portent ce titre ; aucun n’a été choisi et les données restent inchangées.');
       const existingTarget=existingRecords[0]||savedPlaylists.find(row=>row.id===YSPlaylistImport.PLAYLIST_ID)||null;
       const targetId=existingTarget?.id||YSPlaylistImport.PLAYLIST_ID,targetKey=PLAYLIST_VIDEO_PREFIX+targetId,ysKey=PLAYLIST_VIDEO_PREFIX+YSPlaylistImport.PLAYLIST_ID;
+      if(targetId!==YSPlaylistImport.PLAYLIST_ID){
+        const inspectDb=bulkDb||await openBulkDb();
+        const ysBulkCount=await new Promise((resolve,reject)=>{const tx=inspectDb.transaction(BULK_ITEMS,'readonly'),req=tx.objectStore(BULK_ITEMS).count(IDBKeyRange.bound([YSPlaylistImport.PLAYLIST_ID,''],[YSPlaylistImport.PLAYLIST_ID,'\uffff']));req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Contrôle du groupe YS impossible.'))});
+        if(ysBulkCount)throw new Error('Le groupe YS contient aussi des vidéos dans la base des playlists ; aucun groupe n’a été retiré et aucune donnée n’a été modifiée.');
+      }
       const oldTarget=loadPlaylistVideoSnapshot(targetId),oldYs=targetId===YSPlaylistImport.PLAYLIST_ID?[]:loadPlaylistVideoSnapshot(YSPlaylistImport.PLAYLIST_ID);
       const migrated=targetId===YSPlaylistImport.PLAYLIST_ID?{videos:oldTarget,added:0,duplicates:0}:YSPlaylistImport.mergeRows(oldTarget,oldYs);
       const result=YSPlaylistImport.mergeRows(migrated.videos,payload.videos),added=migrated.added+result.added,duplicates=migrated.duplicates+result.duplicates;
