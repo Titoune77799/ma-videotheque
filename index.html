@@ -232,6 +232,7 @@ body{background:#0f0f0f;color:#f1f1f1}
   <p class="footer-note">Les données restent dans ce navigateur jusqu’à leur suppression ou à l’effacement du stockage. L’export JSON principal n’inclut pas les vidéos WL ; elles ont un export séparé. <a href="/ma-videotheque/privacy.html">Politique de confidentialité</a></p>
 </main></div><div class="toast" id="toast" role="status"></div>
 <script src="./fflate.min.js"></script>
+<script src="./ys-import-core.js"></script>
 <script>
 (()=>{
   const DB='ma-videotheque-db-v1', STORE='videos', PAGE_SIZE=80, BATCH_SIZE=500;
@@ -704,6 +705,52 @@ body{background:#0f0f0f;color:#f1f1f1}
     }catch(error){status.textContent=`Récupération impossible : ${error?.message||'erreur de connexion'}. ${merged} playlist(s) et ${wlAdded} vidéo(s) À regarder plus tard ajoutées avant l’arrêt. Les données précédentes sont conservées.`}
     finally{button.disabled=false}
   }
+  // Dedicated one-playlist receiver. It is intentionally separate from existing playlist/WL transfer handlers.
+  async function consumeYsInlineTransfer(){
+    const params=new URLSearchParams(location.hash.slice(1)),values=params.getAll('ys-inline');if(!values.length)return;
+    try{history.replaceState(null,'',location.pathname+location.search)}catch{$('#playlistStatus').textContent='Impossible d’effacer le fragment privé de la barre d’adresse ; aucun import effectué. Vérifie la barre d’adresse.';return}
+    try{
+      if(values.length!==1)throw new Error('Le lien doit contenir un seul paramètre ys-inline.');
+      if(!window.isSecureContext||!crypto.subtle)throw new Error('WebCrypto exige HTTPS et un navigateur compatible.');
+      const encoded=values[0];if(typeof encoded!=='string'||encoded.length>Math.ceil(WL_TRANSFER_MAX*4/3)+128)throw new Error('Fragment chiffré trop volumineux.');
+      const parts=encoded.split('.');if(parts.length!==4||parts[0]!=='gz1')throw new Error('Format attendu : #ys-inline=gz1.<clé>.<iv>.<chiffré>.');
+      const key=fromB64url(parts[1],32),iv=fromB64url(parts[2],12),cipher=fromB64url(parts[3],WL_TRANSFER_MAX);
+      if(key.length!==32||iv.length!==12||cipher.length<16||cipher.length>WL_TRANSFER_MAX)throw new Error('Clé, IV ou paquet chiffré invalide.');
+      const cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-GCM'},false,['decrypt']);
+      let compressed;try{compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},cryptoKey,cipher)}catch{throw new Error('Authentification AES-GCM échouée ; les données locales restent inchangées.')}
+      let bytes;
+      try{
+        if(typeof DecompressionStream==='function'){
+          const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),chunks=[];let size=0;
+          while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>256000){await reader.cancel();throw new Error('Le JSON décompressé dépasse la limite de sécurité.')}chunks.push(part.value)}
+          const out=new Uint8Array(size);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.byteLength}bytes=out;
+        }else{
+          if(!window.fflate?.gunzipSync)throw new Error('Décompresseur gzip indisponible.');
+          const zipped=new Uint8Array(compressed);if(zipped.byteLength<18)throw new Error('Paquet gzip tronqué.');
+          const end=zipped.byteLength,declared=(zipped[end-4]|zipped[end-3]<<8|zipped[end-2]<<16|zipped[end-1]<<24)>>>0;
+          if(declared>256000)throw new Error('Le JSON décompressé dépasse la limite de sécurité.');
+          bytes=window.fflate.gunzipSync(zipped);if(bytes.byteLength!==declared||bytes.byteLength>256000)throw new Error('Taille gzip incohérente ou supérieure à la limite de sécurité.');
+        }
+      }catch(error){if(error?.message==='Le JSON décompressé dépasse la limite de sécurité.')throw error;throw new Error('Le paquet gzip est invalide ou ne peut pas être décompressé.')}
+      let raw;try{raw=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw new Error('Le JSON déchiffré est illisible ou n’est pas UTF-8 valide.')}
+      const payload=YSPlaylistImport.validatePayload(raw);
+      loadSavedPlaylists();if(!playlistStoreUsable)throw new Error('Stockage des playlists illisible ou indisponible ; aucun import effectué.');
+      const old=loadPlaylistVideoSnapshot(YSPlaylistImport.PLAYLIST_ID),result=YSPlaylistImport.mergeRows(old,payload.videos),keyName=PLAYLIST_VIDEO_PREFIX+YSPlaylistImport.PLAYLIST_ID;
+      const previousVideoRaw=localStorage.getItem(keyName),previousListRaw=localStorage.getItem(PLAYLIST_KEY),hasPlaylist=savedPlaylists.some(row=>row.id===YSPlaylistImport.PLAYLIST_ID);
+      const updatedPlaylists=hasPlaylist?savedPlaylists:[...savedPlaylists,{id:YSPlaylistImport.PLAYLIST_ID,title:YSPlaylistImport.PLAYLIST_TITLE,videoCount:payload.reportedCount}];
+      try{
+        if(result.added)localStorage.setItem(keyName,JSON.stringify(result.videos));
+        if(!hasPlaylist)localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updatedPlaylists));
+      }catch(writeError){
+        let rollbackFailed=false;try{if(previousVideoRaw===null)localStorage.removeItem(keyName);else localStorage.setItem(keyName,previousVideoRaw);if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}
+        throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie aussi la playlist YS après cette erreur.':'les valeurs antérieures ont été restaurées.'} ${writeError?.message||''}`);
+      }
+      savedPlaylists=updatedPlaylists;renderSavedPlaylists();
+      const total=old.length+result.added;
+      $('#playlistStatus').textContent=`Import partiel de Shorts enregistrés : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${result.added} nouvelle(s) ajoutée(s), ${result.duplicates} déjà présente(s), ${total} au total dans Shorts enregistrés sur cet appareil. YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; ce lien ne contient qu’un échantillon d’au plus 100 vidéos visibles et ne constitue jamais un import complet. J’aime, WL, autres playlists et groupes inchangés.`;
+      $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){$('#playlistStatus').textContent=`Transfert YS retiré de l’URL mais non importé : ${error?.message||'erreur de validation'}. Les données locales, J’aime, WL, autres playlists et groupes sont préservés ; réouvre le lien privé d’origine après correction.`}
+  }
   $('#pairingImportBtn').addEventListener('click',()=>void recoverPairedPlaylists());
   async function consumeInlinePlaylistsTransfer(){
     const values=new URLSearchParams(location.hash.slice(1)).getAll('playlists-inline');if(!values.length)return;
@@ -834,8 +881,8 @@ body{background:#0f0f0f;color:#f1f1f1}
     if(rows.length)await addBatch(rows);if(updates.length)await putBatch(updates);if(rows.length||updates.length)videos=await all();
     if(ids.length){history.replaceState(null,'',location.pathname+location.search);const parts=[];if(rows.length)parts.push(`${rows.length} vidéo(s) complémentaire(s) ajoutée(s)`);if(updates.length)parts.push(`${updates.length} date(s) de J’aime actualisée(s)`);$('#status').textContent=parts.length?`${parts.join(' ; ')} dans ce navigateur. Lance ensuite l’import YouTube.`:'Ces vidéos complémentaires sont déjà dans ce navigateur.'}
   }
-  loadSavedPlaylists();renderSavedPlaylists();void consumePlaylistsTransfer();void consumeWatchLaterTransfer();consumePlaylistBatch();consumeWatchLaterBatch();
-  window.addEventListener('hashchange',()=>{void consumePlaylistsTransfer();void consumeWatchLaterTransfer()});
+  loadSavedPlaylists();renderSavedPlaylists();void consumePlaylistsTransfer();void consumeWatchLaterTransfer();consumePlaylistBatch();consumeWatchLaterBatch();void consumeYsInlineTransfer();
+  window.addEventListener('hashchange',()=>{void consumePlaylistsTransfer();void consumeWatchLaterTransfer();void consumeYsInlineTransfer()});
   window.addEventListener('pageshow',event=>{if(event.persisted){filter='youtube-verified';categoryFilter='all';visibleLimit=PAGE_SIZE;$('#searchInput').value='';render()}});
   (async()=>{try{db=await openDb();videos=await all();loadHiddenVideos();loadManualCategories();applyHideDirective();await importPrivateFragment();try{const stored=Number(localStorage.getItem('watchlist-api-snapshot-v3'));if(Number.isSafeInteger(stored)&&stored>0&&stored<=Date.now())snapshotAt=stored;const savedChannel=JSON.parse(localStorage.getItem('watchlist-api-snapshot-channel-v1')||'null');if(savedChannel&&savedChannel.at===snapshotAt&&savedChannel.id&&(savedChannel.title||savedChannel.handle))snapshotChannel=savedChannel;localStorage.removeItem('watchlist-filter');localStorage.setItem('watchlist-ui-v3-seen','1')}catch{}filter='youtube-verified';$('#searchInput').value='';render()}catch{$('#status').textContent='Le stockage de ce navigateur est bloqué. Essaie en navigation normale, pas privée.';empty.innerHTML='<div class="emoji">!</div><b>Stockage indisponible</b><span>Autorise le stockage du site dans ton navigateur pour commencer.</span>'}})();
 })();
