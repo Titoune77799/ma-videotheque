@@ -715,10 +715,10 @@ body{background:#0f0f0f;color:#f1f1f1}
   }
   // Dedicated one-playlist receiver. It is intentionally separate from existing playlist/WL transfer handlers.
   async function consumeYsInlineTransfer(){
-    const params=new URLSearchParams(location.hash.slice(1)),inlineValues=params.getAll('ys-inline'),relayValues=params.getAll('ys-relay');if(!inlineValues.length&&!relayValues.length)return;
+    const params=new URLSearchParams(location.hash.slice(1)),inlineValues=params.getAll('ys-inline'),relayValues=params.getAll('ys-relay'),fileValues=params.getAll('ys-file');if(!inlineValues.length&&!relayValues.length&&!fileValues.length)return;
     try{history.replaceState(null,'',location.pathname+location.search)}catch{$('#playlistStatus').textContent='Impossible d’effacer le fragment privé de la barre d’adresse ; aucun import effectué. Vérifie la barre d’adresse.';return}
     try{
-      if(inlineValues.length+relayValues.length!==1)throw new Error('Le lien doit contenir un seul paramètre de transfert YS.');
+      if(inlineValues.length+relayValues.length+fileValues.length!==1)throw new Error('Le lien doit contenir un seul paramètre de transfert YS.');
       if(!window.isSecureContext||!crypto.subtle)throw new Error('WebCrypto exige HTTPS et un navigateur compatible.');
       let encoded=inlineValues[0]||'';
       if(relayValues.length){
@@ -728,6 +728,13 @@ body{background:#0f0f0f;color:#f1f1f1}
         if(!response.ok)throw new Error(`Relais privé indisponible (HTTP ${response.status}).`);
         const envelope=await response.json();if(!envelope||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string')throw new Error('Réponse chiffrée du relais invalide.');
         encoded=`gz1.${transfer[1]}.${envelope.iv}.${envelope.ciphertext}`;
+      }
+      if(fileValues.length){
+        const transfer=fileValues[0].split('.');if(transfer.length!==2||! /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(transfer[0]))throw new Error('Format du lien YS compact invalide.');
+        const response=await fetch(new URL('ys-transfer/'+transfer[0]+'.json',location.href).href,{method:'GET',mode:'same-origin',cache:'no-store',credentials:'omit'});
+        if(!response.ok)throw new Error(`Paquet YS temporaire indisponible (HTTP ${response.status}).`);
+        const envelope=await response.json();if(!envelope||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string')throw new Error('Paquet YS temporaire invalide.');
+        encoded=`pk1.${transfer[1]}.${envelope.iv}.${envelope.ciphertext}`;
       }
       if(typeof encoded!=='string'||encoded.length>Math.ceil(WL_TRANSFER_MAX*4/3)+128)throw new Error('Fragment chiffré trop volumineux.');
       const parts=encoded.split('.');if(parts.length!==4||!['gz1','pk1'].includes(parts[0]))throw new Error('Format attendu : transfert YS chiffré invalide.');
