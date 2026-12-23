@@ -177,6 +177,15 @@ body{background:#0f0f0f;color:#f1f1f1}
   .hero .counter span{font-size:10px}
 }
 
+/* Playlist details: use one full-width row so the title never competes with the thumbnail column. */
+.bulk-items li.youtube-playlist-item{display:block;overflow:hidden}
+.youtube-video-link{width:100%}
+.youtube-video-copy{display:block;flex:1;min-width:0}
+.bulk-item-meta{display:block;margin-left:182px}
+.youtube-video-placeholder{float:left;margin-right:14px}
+@media(max-width:800px){.bulk-item-meta{margin-left:158px}}
+@media(max-width:540px){.bulk-items li.youtube-playlist-item{padding:8px 2px}.youtube-video-link{gap:9px}.bulk-item-meta{margin-left:121px}.youtube-video-placeholder{margin-right:9px}}
+
 </style>
 </head>
 <body>

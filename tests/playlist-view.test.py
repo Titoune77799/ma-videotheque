@@ -29,7 +29,7 @@ with sync_playwright() as p:
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLtwo',JSON.stringify([{id:'musicvideo2',title:'Deuxième chanson',position:1},{id:'musicvideo1',title:'Première chanson',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'shortvideo1',title:'Short historique',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify([{id:'watchvideo1',title:'À voir demain',position:0}]));
-      await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readwrite');tx.objectStore('playlists').put({playlistId:'PLone',title:'Voyages',status:'complete',nextPageToken:''});for(let i=0;i<38;i++)tx.objectStore('items').put({playlistId:'PLone',itemKey:'item'+i,title:'Vidéo '+i,videoId:'bulkvideo'+String(i).padStart(2,'0'),position:i,sortPosition:i});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};r.onerror=()=>reject(r.error)});
+      await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readwrite');tx.objectStore('playlists').put({playlistId:'PLone',title:'Voyages',status:'complete',nextPageToken:''});for(let i=0;i<38;i++)tx.objectStore('items').put({playlistId:'PLone',itemKey:'item'+i,title:i===0?'Vidéo 0 — opinion: Part 2/2, un titre long à lire sur mobile':'Vidéo '+i,videoId:'bulkvideo'+String(i).padStart(2,'0'),position:i,sortPosition:i});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};r.onerror=()=>reject(r.error)});
     }''')
     before = page.evaluate('''async()=>({local:{...localStorage}, bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})})''')
     page.reload(wait_until='domcontentloaded')
@@ -41,6 +41,16 @@ with sync_playwright() as p:
     assert page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=WL]').count() == 0
     page.locator('[data-bulk-playlist-id=PLone] button[data-bulk-view]').first.click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Voyages' && document.querySelectorAll('#bulkItems li').length===35")
+    mobile_row = page.locator('#bulkItems li').first.evaluate('''li => {
+      const link=li.querySelector('.youtube-video-link'),thumb=li.querySelector('.youtube-video-thumb'),title=li.querySelector('.youtube-video-title'),meta=li.querySelector('.bulk-item-meta');
+      const image=thumb.getBoundingClientRect(),heading=title.getBoundingClientRect(),details=meta.getBoundingClientRect();
+      return {rowDisplay:getComputedStyle(li).display,titleWidth:heading.width,titleLeft:heading.left,thumbRight:image.right,metaLeft:details.left,metaTop:details.top,titleBottom:heading.bottom};
+    }''')
+    assert mobile_row['rowDisplay'] == 'block'
+    assert mobile_row['titleWidth'] > 100, mobile_row
+    assert mobile_row['titleLeft'] >= mobile_row['thumbRight'] - 1, mobile_row
+    assert abs(mobile_row['metaLeft'] - mobile_row['titleLeft']) < 4, mobile_row
+    assert mobile_row['metaTop'] >= mobile_row['titleBottom'] - 1, mobile_row
     assert page.locator('#bulkItems li').first.inner_text().startswith('Vidéo 0')
     assert page.locator('#bulkItems li').last.inner_text().startswith('Vidéo 34')
     assert page.locator('#legacyPlaylistItems summary').count() == 1
