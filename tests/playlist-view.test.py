@@ -173,7 +173,7 @@ with sync_playwright() as p:
     startup_page.on('pageerror', lambda exc: startup_errors.append(str(exc)))
     startup_page.add_init_script('''(() => {
       localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([
-        {id:'PLauto0001',title:'Shorts enregistrés',videoCount:3},{id:'PLauto0002',title:'SHORTS ENREGISTRÉS',videoCount:3},
+        {id:'PLauto0001',title:'Shorts enregistrés',videoCount:3},{id:'PLauto0002',title:'Titre local divergent',videoCount:3},
         {id:'YS',title:'Shorts enregistrés',videoCount:3},{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}
       ]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLauto0001',JSON.stringify([{id:'legacyid001',title:'Short legacy cible',position:0}]));
