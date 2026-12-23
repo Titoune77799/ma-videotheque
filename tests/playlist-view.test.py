@@ -116,8 +116,9 @@ with sync_playwright() as p:
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLother0001',JSON.stringify([{id:'other000001',title:'Musique à garder',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify([{id:'watchvideo1',title:'À voir demain',position:0}]));
     })();''')
-    merge_page.goto(url, wait_until='domcontentloaded')
+    merge_page.goto(url + '#ys-inline=defer', wait_until='domcontentloaded')
     merge_page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    merge_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('Transfert YS retiré de l’URL mais non importé')")
     merge_page.evaluate('''async () => {
       await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
         for(const id of ['PLshorts0001','PLshorts0002','YS','PLother0001'])meta.put({playlistId:id,title:id==='PLother0001'?'Musique':'Shorts enregistrés',status:'complete',nextPageToken:''});
@@ -165,6 +166,59 @@ with sync_playwright() as p:
     assert '2 nouvelle(s) ajoutée(s)' in merged['status'] and '1 déjà présente(s)' in merged['status'] and '9 au total' in merged['status']
     assert '2 groupe(s) Shorts confirmé(s) identique(s)' in merged['status']
     assert not merge_errors, merge_errors
-    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration, affichage WL legacy sans écriture et consolidation multi-doublon Shorts sans perte')
+    # Startup consolidation runs on ordinary loads but skips any page that arrives with a YS transfer fragment.
+    startup_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
+    startup_page = startup_context.new_page()
+    startup_errors = []
+    startup_page.on('pageerror', lambda exc: startup_errors.append(str(exc)))
+    startup_page.add_init_script('''(() => {
+      localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([
+        {id:'PLauto0001',title:'Shorts enregistrés',videoCount:3},{id:'PLauto0002',title:'SHORTS ENREGISTRÉS',videoCount:3},
+        {id:'YS',title:'Shorts enregistrés',videoCount:3},{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}
+      ]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLauto0001',JSON.stringify([{id:'legacyid001',title:'Short legacy cible',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLauto0002',JSON.stringify([{id:'legacyid002',title:'Short legacy doublon',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'legacyid003',title:'Short legacy YS',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLmusic0001',JSON.stringify([{id:'musiclegacy1',title:'Musique locale',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
+    })();''')
+    startup_page.goto(url + '#ys-inline=not-a-valid-transfer', wait_until='domcontentloaded')
+    startup_page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    startup_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('Transfert YS retiré de l’URL mais non importé')")
+    assert startup_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 4, 'An incoming YS fragment must skip startup consolidation'
+    startup_page.evaluate('''async () => {
+      await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
+        for(const id of ['PLauto0001','PLauto0002','YS','PLmusic0001'])meta.put({playlistId:id,title:id==='PLmusic0001'?'Musique':'Shorts enregistrés',status:'complete',nextPageToken:''});
+        const rows=[['PLauto0001','target0','bulkauto001',0],['PLauto0002','source0','bulkauto001',0],['PLauto0002','source1','bulkauto002',1],['YS','ys0','bulkauto003',0],['PLmusic0001','music0','musicvideo1',0]];
+        for(const [playlistId,itemKey,videoId,position] of rows)items.put({playlistId,itemKey,videoId,title:videoId,position,sortPosition:position});
+        tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};req.onerror=()=>reject(req.error)});
+    }''')
+    wl_startup_before = startup_page.evaluate("localStorage.getItem('ma-videotheque-playlist-videos-v1:WL')")
+    music_startup_before = startup_page.evaluate("localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001')")
+    startup_page.reload(wait_until='domcontentloaded')
+    startup_page.wait_for_function("document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===2 && document.querySelectorAll('#bulkPlaylistGrid h4').length===2 && JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')).length===3")
+    assert startup_page.locator('#playlistCount').inner_text() == '2 playlists'
+    assert startup_page.locator('#bulkPlaylistGrid h4').all_text_contents().count('Shorts enregistrés') == 1
+    assert startup_page.locator('#playlistGrid .playlist-video-item').count() == 185
+    assert startup_page.locator('#playlistGrid').get_by_text('185 vidéos conservées localement').is_visible()
+    startup_after = startup_page.evaluate('''async () => ({
+      lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
+      wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),
+      musicSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001'),
+      shortsSnapshots:['PLauto0001','PLauto0002','YS'].map(id=>localStorage.getItem('ma-videotheque-playlist-videos-v1:'+id)),
+      bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
+    })''')
+    assert [row['id'] for row in startup_after['lists']] == ['PLauto0001','PLmusic0001','WL']
+    assert startup_after['wl'] == wl_startup_before
+    assert startup_after['musicSnapshot'] == music_startup_before
+    assert startup_after['shortsSnapshots'] == [None,None,None]
+    assert sorted(row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001') == sorted(['bulkauto001','bulkauto002','bulkauto003','legacyid001','legacyid002','legacyid003'])
+    assert len([row for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001']) == 6
+    assert not [row for row in startup_after['bulk']['items'] if row['playlistId'] in ['PLauto0002','YS']]
+    assert not [row for row in startup_after['bulk']['meta'] if row['playlistId'] in ['PLauto0002','YS']]
+    assert [row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLmusic0001'] == ['musicvideo1']
+    assert not startup_errors, startup_errors
+    startup_context.close()
+    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration, affichage WL legacy sans écriture et consolidations Shorts sans perte au transfert et au démarrage')
     browser.close()
 server.shutdown()

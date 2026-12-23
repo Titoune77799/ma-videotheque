@@ -252,6 +252,7 @@ body{background:#0f0f0f;color:#f1f1f1}
   let db, videos=[], savedPlaylists=[], hiddenVideoKeys=new Set(), filter='youtube-verified', snapshotAt=0, snapshotChannel=null, visibleLimit=PAGE_SIZE, googleToken='', googleTokenExpiresAt=0, gisTokenClient=null, oauthAction='', oauthTimer=0, youtubeImportRunning=false, durationLookupRunning=false, durationAbortController=null, bulkRunActive=false, bulkStopRequested=false, bulkDb=null, bulkSelectedId='', bulkViewOffset=0;
   const $=s=>document.querySelector(s); const grid=$('#videoGrid'), empty=$('#emptyState'), toast=$('#toast');
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ysTransferPendingAtStartup=['ys-inline','ys-relay','ys-file'].some(name=>new URLSearchParams(location.hash.slice(1)).has(name));
   function say(msg){toast.textContent=msg;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2300)}
   function platformOf(url){try{const h=new URL(url).hostname.toLowerCase();if(h==='youtu.be'||h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtube-nocookie.com'||h.endsWith('.youtube-nocookie.com'))return'youtube';if(h==='tiktok.com'||h.endsWith('.tiktok.com'))return'tiktok'}catch{}return''}
   function validUrl(url){try{const u=new URL(url);return ['http:','https:'].includes(u.protocol)&&!!platformOf(url)}catch{return false}}
@@ -922,6 +923,27 @@ body{background:#0f0f0f;color:#f1f1f1}
     await new Promise((resolve,reject)=>{const tx=db.transaction([BULK_META,BULK_ITEMS],'readwrite'),items=tx.objectStore(BULK_ITEMS),meta=tx.objectStore(BULK_META);for(const row of additions)items.add(row);for(let i=1;i<snapshots.length;i++){for(const row of snapshots[i].rows)items.delete([snapshots[i].id,row.itemKey]);meta.delete(snapshots[i].id)}if(!targetMeta&&adoptMeta)meta.put({...adoptMeta,playlistId:targetId,title:title||adoptMeta.title,updatedAt:Date.now()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Écriture IndexedDB impossible ; les groupes source sont conservés.'));tx.onabort=()=>reject(tx.error||new Error('Transaction IndexedDB annulée ; les groupes source sont conservés.'))});
     return{hasBulkRows:true,total,payloadAdded};
   }
+  async function consolidateExistingShortsGroups(){
+    if(!bulkDb)throw new Error('Base IndexedDB distincte indisponible.');
+    loadSavedPlaylists();if(!playlistStoreUsable)return false;
+    const titleKey=value=>String(value||'').normalize('NFC').trim().toLocaleLowerCase('fr-FR'),matches=savedPlaylists.filter(row=>row.id!=='LL'&&row.id!=='WL'&&titleKey(row.title)===titleKey(YSPlaylistImport.PLAYLIST_TITLE));
+    if(matches.length<2)return false;
+    const target=matches.find(row=>row.id!==YSPlaylistImport.PLAYLIST_ID)||matches[0],targetId=target.id,sourceIds=matches.filter(row=>row.id!==targetId).map(row=>row.id),ids=[targetId,...sourceIds],oldSnapshots=new Map();
+    let legacyRows=loadPlaylistVideoSnapshot(targetId);oldSnapshots.set(targetId,localStorage.getItem(PLAYLIST_VIDEO_PREFIX+targetId));
+    for(const sourceId of sourceIds){oldSnapshots.set(sourceId,localStorage.getItem(PLAYLIST_VIDEO_PREFIX+sourceId));legacyRows=YSPlaylistImport.mergeRows(legacyRows,loadPlaylistVideoSnapshot(sourceId)).videos}
+    const updatedPlaylists=savedPlaylists.filter(row=>!sourceIds.includes(row.id)),previousListRaw=localStorage.getItem(PLAYLIST_KEY);
+    const migration=await consolidateBulkPlaylistGroups(targetId,sourceIds,target.title,legacyRows,[]);
+    try{
+      if(migration.hasBulkRows){for(const id of ids)localStorage.removeItem(PLAYLIST_VIDEO_PREFIX+id)}
+      else{if(legacyRows.length)localStorage.setItem(PLAYLIST_VIDEO_PREFIX+targetId,JSON.stringify(legacyRows));for(const id of sourceIds)localStorage.removeItem(PLAYLIST_VIDEO_PREFIX+id)}
+      if(JSON.stringify(updatedPlaylists)!==JSON.stringify(savedPlaylists))localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updatedPlaylists));
+    }catch(writeError){let rollbackFailed=false;try{for(const [id,value] of oldSnapshots){const key=PLAYLIST_VIDEO_PREFIX+id;if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)}if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}throw new Error(`Écriture locale impossible ; ${rollbackFailed?'les anciennes données n’ont pas toutes pu être restaurées.':'les valeurs locales antérieures ont été restaurées.'} ${writeError?.message||''}`)}
+    savedPlaylists=updatedPlaylists;renderSavedPlaylists();
+    if(sourceIds.includes(bulkSelectedId)){bulkSelectedId='';$('#bulkDetail').hidden=true}
+    await renderBulkCards();if(bulkSelectedId===targetId)await renderBulkItems();
+    $('#playlistStatus').textContent=`${sourceIds.length.toLocaleString('fr-FR')} groupe(s) Shorts confirmé(s) identique(s) consolidé(s) dans la playlist existante « ${target.title} ». Les vidéos ont été conservées ; J’aime, À regarder plus tard et les autres playlists restent inchangés.`;
+    return true;
+  }
   function bulkSavePage(playlist,items,nextToken,received,status,errorMessage=''){
     return new Promise((resolve,reject)=>{const tx=bulkDb.transaction([BULK_META,BULK_ITEMS],'readwrite'),itemStore=tx.objectStore(BULK_ITEMS),metaStore=tx.objectStore(BULK_META),now=Date.now();
       // Add-only merge: retain the first saved row for a playlist item; page checkpoint commits atomically with new rows.
@@ -987,7 +1009,7 @@ body{background:#0f0f0f;color:#f1f1f1}
   $('#bulkStopBtn').addEventListener('click',()=>{if(!bulkRunActive)return;bulkStopRequested=true;bulkStatus.textContent='Arrêt demandé : la page API en cours sera sauvegardée si elle arrive, puis aucune nouvelle page ne sera demandée.'});
   bulkGrid.addEventListener('click',event=>{const remove=event.target.closest('[data-bulk-remove]');if(remove){const id=remove.dataset.bulkRemove,updated=savedPlaylists.filter(row=>row.id!==id);try{localStorage.setItem(PLAYLIST_KEY,JSON.stringify(updated));savedPlaylists=updated;if(bulkSelectedId===id){bulkSelectedId='';$('#bulkDetail').hidden=true}renderSavedPlaylists();void renderBulkCards();$('#playlistStatus').textContent='Playlist retirée de cette liste locale uniquement ; rien n’a été supprimé sur YouTube.'}catch{$('#playlistStatus').textContent='Impossible d’enregistrer ce changement local ; la liste précédente est conservée.'}return}const view=event.target.closest('[data-bulk-view]');if(view){bulkSelectedId=view.dataset.bulkView;bulkViewOffset=0;void renderBulkItems().then(()=>$('#bulkDetail').scrollIntoView({behavior:'smooth',block:'start'}));return}const load=event.target.closest('[data-bulk-load]');if(load){const id=load.dataset.bulkLoad,metaPromise=bulkGetMeta(id);void metaPromise.then(meta=>{const restart=meta?.status==='complete';if(restart&&!window.confirm('Relire cette playlist depuis la première page ? Les vidéos déjà reçues resteront conservées sans remplacement ni suppression.'))return;void runBulkPlaylists([id],restart)});return}});
   $('#bulkPrevBtn').addEventListener('click',()=>{bulkViewOffset=Math.max(0,bulkViewOffset-BULK_PAGE_SIZE);void renderBulkItems()});$('#bulkNextBtn').addEventListener('click',()=>{bulkViewOffset+=BULK_PAGE_SIZE;void renderBulkItems()});
-  (async()=>{try{bulkDb=await openBulkDb();bulkStatus.textContent='Base IndexedDB séparée prête. Aucun contenu de playlist n’a encore été chargé.';$('#pairingImportBtn').disabled=false;await renderBulkCards()}catch(error){bulkStatus.textContent=`Stockage séparé indisponible : ${error?.message||'IndexedDB bloquée'}. Aucune donnée existante n’a été modifiée.`;$('#bulkPlaylistsBtn').disabled=true;await renderBulkCards()}})();
+  (async()=>{try{bulkDb=await openBulkDb();if(!ysTransferPendingAtStartup){try{await consolidateExistingShortsGroups()}catch(error){$('#playlistStatus').textContent=`Consolidation automatique des groupes Shorts interrompue ; les groupes non confirmés restent séparés. ${error?.message||'Les données locales sont conservées.'}`}}bulkStatus.textContent='Base IndexedDB séparée prête. Aucun contenu de playlist n’a encore été chargé.';$('#pairingImportBtn').disabled=false;await renderBulkCards()}catch(error){bulkStatus.textContent=`Stockage séparé indisponible : ${error?.message||'IndexedDB bloquée'}. Aucune donnée existante n’a été modifiée.`;$('#bulkPlaylistsBtn').disabled=true;await renderBulkCards()}})();
 
   async function importPrivateFragment(){
     const params=new URLSearchParams(location.hash.slice(1)),requested=params.getAll('video');
