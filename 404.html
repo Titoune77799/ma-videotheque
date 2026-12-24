@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Transfert direct des Shorts</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111;color:#f5f5f5;font:16px/1.5 system-ui,sans-serif;padding:24px}.card{width:min(560px,100%);border:1px solid #333;border-radius:20px;padding:28px;background:#1b1b1b;box-shadow:0 16px 60px #0008}.badge{display:inline-block;background:#ffe46b;color:#171717;border-radius:999px;padding:6px 11px;font-weight:800;font-size:13px}.card h1{font-size:22px;line-height:1.2;margin:18px 0 10px}.card p{color:#ddd;margin:0 0 12px}.home{display:inline-block;margin-top:12px;color:#aabfff}
+</style>
+</head>
+<body>
+<main class="card">
+  <span class="badge">TRANSFERT DIRECT</span>
+  <h1>Réception du paquet Shorts</h1>
+  <p id="transferStatus" role="status" aria-live="polite">Vérification du lien privé…</p>
+  <a id="homeLink" class="home" href="/ma-videotheque/" hidden>Revenir à la vidéothèque</a>
+</main>
+<script>
+(async()=>{
+  const root='/ma-videotheque/',destination=root+'shorts-import-v7.html';
+  const status=document.getElementById('transferStatus'),home=document.getElementById('homeLink');
+  const match=location.pathname.match(/^\/ma-videotheque\/ys-direct\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\/?$/i);
+  if(!match){status.textContent='Cette adresse ne correspond pas à un transfert direct valide.';home.hidden=false;return}
+  const [,transferId,key]=match;
+  try{history.replaceState(null,'',destination)}catch{}
+  try{
+    status.textContent='Lien reçu. Récupération du paquet chiffré…';
+    const response=await fetch(root+'ys-transfer/'+transferId+'.json',{method:'GET',cache:'no-store',credentials:'omit'});
+    if(!response.ok)throw new Error(`Paquet indisponible (HTTP ${response.status}).`);
+    const envelope=await response.json();
+    if(!envelope||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string'||(envelope.format!==undefined&&!['pk1','gz1'].includes(envelope.format)))throw new Error('Paquet de transfert invalide.');
+    const encoded=[envelope.format||'pk1',key,envelope.iv,envelope.ciphertext].join('.');
+    sessionStorage.setItem('ma-videotheque-ys-session-transfer-v7',encoded);
+    status.textContent='Paquet reçu. Ouverture de la vidéothèque…';
+    location.replace(destination);
+  }catch(error){
+    status.textContent=`Le transfert n’a pas pu être préparé : ${error?.message||'erreur de réception'}`;
+    home.hidden=false;
+  }
+})();
+</script>
+</body>
+</html>
