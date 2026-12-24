@@ -207,9 +207,9 @@ with sync_playwright() as p:
     wl_startup_before = startup_page.evaluate("localStorage.getItem('ma-videotheque-playlist-videos-v1:WL')")
     music_startup_before = startup_page.evaluate("localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001')")
     startup_page.reload(wait_until='domcontentloaded')
-    startup_page.wait_for_function("document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===2 && document.querySelectorAll('#bulkPlaylistGrid h4').length===2 && JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')).length===3")
-    assert startup_page.locator('#playlistCount').inner_text() == '2 playlists'
-    assert startup_page.locator('#bulkPlaylistGrid h4').all_text_contents().count('Shorts enregistrés') == 1
+    startup_page.wait_for_function("document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3 && document.querySelectorAll('#bulkPlaylistGrid h4').length===3 && JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')).length===4")
+    assert startup_page.locator('#playlistCount').inner_text() == '3 playlists'
+    assert startup_page.locator('#bulkPlaylistGrid h4').all_text_contents() == ['The King','Shorts enregistrés','Musique']
     assert startup_page.locator('#playlistGrid .playlist-video-item').count() == 185
     assert startup_page.locator('#playlistGrid').get_by_text('185 vidéos conservées localement').is_visible()
     startup_after = startup_page.evaluate('''async () => ({
@@ -219,18 +219,22 @@ with sync_playwright() as p:
       shortsSnapshots:['PLauto0001','PLauto0002','PLking0001','YS'].map(id=>localStorage.getItem('ma-videotheque-playlist-videos-v1:'+id)),
       bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
     })''')
-    assert [row['id'] for row in startup_after['lists']] == ['PLauto0001','PLmusic0001','WL']
+    assert [(row['id'],row['title']) for row in startup_after['lists']] == [('PLking0001','The King'),('PLauto0001','Shorts enregistrés'),('PLmusic0001','Musique'),('WL','À regarder plus tard')]
     assert startup_after['wl'] == wl_startup_before
     assert startup_after['musicSnapshot'] == music_startup_before
-    assert startup_after['shortsSnapshots'] == [None,None,None,None]
-    assert sorted(row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001') == sorted(['bulkauto001','bulkauto002','bulkauto003','bulkauto004','bulkking001','legacyid001','legacyid002','legacyid003','legacyid004'])
-    assert len([row for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001']) == 9
-    assert not [row for row in startup_after['bulk']['items'] if row['playlistId'] in ['PLauto0002','PLking0001','YS']]
-    assert not [row for row in startup_after['bulk']['meta'] if row['playlistId'] in ['PLauto0002','PLking0001','YS']]
+    assert startup_after['shortsSnapshots'][0:2] == [None,None]
+    assert startup_after['shortsSnapshots'][2] is not None and 'legacyid004' in startup_after['shortsSnapshots'][2]
+    assert startup_after['shortsSnapshots'][3] is None
+    assert sorted(row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001') == sorted(['bulkauto001','bulkauto002','bulkauto003','bulkauto004','legacyid001','legacyid002','legacyid003'])
+    assert len([row for row in startup_after['bulk']['items'] if row['playlistId']=='PLauto0001']) == 7
+    assert [row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLking0001'] == ['bulkking001']
+    assert [row['title'] for row in startup_after['bulk']['meta'] if row['playlistId']=='PLking0001'] == ['The King']
+    assert not [row for row in startup_after['bulk']['items'] if row['playlistId'] in ['PLauto0002','YS']]
+    assert not [row for row in startup_after['bulk']['meta'] if row['playlistId'] in ['PLauto0002','YS']]
     assert [row['videoId'] for row in startup_after['bulk']['items'] if row['playlistId']=='PLmusic0001'] == ['musicvideo1']
     assert not startup_errors, startup_errors
     startup_context.close()
-    # If the saved-list row disappears while Shorts metadata/data remain in IndexedDB, restore only that row.
+    # If local list rows disappear, recover The King and Shorts as separate groups from their metadata.
     recovery_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
     recovery_page = recovery_context.new_page()
     recovery_errors = []
@@ -239,6 +243,7 @@ with sync_playwright() as p:
       localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLmusic0001',JSON.stringify([{id:'musiclegacy1',title:'Musique locale conservée',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLking0001',JSON.stringify([{id:'legacyid004',title:'Short local conservé',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'legacyid005',title:'Shorts local conservé',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
     })();''')
     recovery_page.goto(url, wait_until='domcontentloaded')
@@ -246,8 +251,10 @@ with sync_playwright() as p:
     recovery_page.evaluate('''async () => {
       await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
         meta.put({playlistId:'PLking0001',title:'The king speech make it England',status:'error',receivedLastRun:1,errorMessage:'Lecture interrompue'});
+        meta.put({playlistId:'YS',title:'Shorts enregistrés',status:'complete',receivedLastRun:1});
         meta.put({playlistId:'PLmusic0001',title:'Musique',status:'complete',receivedLastRun:1});
         items.put({playlistId:'PLking0001',itemKey:'king0',videoId:'bulkking001',title:'Short vidéo conservé',position:0,sortPosition:0});
+        items.put({playlistId:'YS',itemKey:'shorts0',videoId:'shortvid001',title:'Vidéo Shorts conservée',position:0,sortPosition:0});
         items.put({playlistId:'PLmusic0001',itemKey:'music0',videoId:'musicvideo1',title:'Musique vidéo',position:0,sortPosition:0});
         tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)};request.onerror=()=>reject(request.error)});
     }''')
@@ -255,31 +262,79 @@ with sync_playwright() as p:
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),
       music:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001'),
-      shortSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLking0001')
+      kingSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLking0001'),
+      shortsSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:YS')
     })''')
     recovery_page.reload(wait_until='domcontentloaded')
-    recovery_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLking0001\\\"] h4')?.textContent==='Shorts enregistrés' && document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===2")
-    assert recovery_page.locator('#playlistCount').inner_text() == '2 playlists'
-    assert recovery_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=PLking0001] h4').inner_text() == 'Shorts enregistrés'
+    recovery_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLking0001\\\"] h4')?.textContent==='The King' && document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"YS\\\"] h4')?.textContent==='Shorts enregistrés' && document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3")
+    assert recovery_page.locator('#playlistCount').inner_text() == '3 playlists'
+    assert recovery_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=PLking0001] h4').inner_text() == 'The King'
+    assert recovery_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=YS] h4').inner_text() == 'Shorts enregistrés'
+    assert set(recovery_page.locator('#bulkPlaylistGrid h4').all_text_contents()) == {'The King','Musique','Shorts enregistrés'}
     assert recovery_page.locator('#watchLaterPlaylist .playlist-video-item').count() == 185
     recovery_page.locator('[data-bulk-playlist-id=PLking0001] [data-bulk-view]').first.click()
-    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=bulkking001'))")
+    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=bulkking001'))")
+    recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
+    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=shortvid001'))")
     recovery_after = recovery_page.evaluate('''async () => ({
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),
       music:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001'),
-      shortSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLking0001'),
+      kingSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLking0001'),
+      shortsSnapshot:localStorage.getItem('ma-videotheque-playlist-videos-v1:YS'),
       bulk:await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
     })''')
-    assert [row['id'] for row in recovery_after['lists']] == ['PLmusic0001','WL','PLking0001']
+    assert {(row['id'],row['title']) for row in recovery_after['lists']} == {('PLmusic0001','Musique'),('WL','À regarder plus tard'),('PLking0001','The King'),('YS','Shorts enregistrés')}
     assert recovery_after['wl'] == recovery_before['wl']
     assert recovery_after['music'] == recovery_before['music']
-    assert recovery_after['shortSnapshot'] == recovery_before['shortSnapshot']
-    assert [row['title'] for row in recovery_after['bulk']['meta'] if row['playlistId']=='PLking0001'] == ['Shorts enregistrés']
+    assert recovery_after['kingSnapshot'] == recovery_before['kingSnapshot']
+    assert recovery_after['shortsSnapshot'] == recovery_before['shortsSnapshot']
+    assert [row['title'] for row in recovery_after['bulk']['meta'] if row['playlistId']=='PLking0001'] == ['The King']
+    assert [row['title'] for row in recovery_after['bulk']['meta'] if row['playlistId']=='YS'] == ['Shorts enregistrés']
     assert [row['videoId'] for row in recovery_after['bulk']['items'] if row['playlistId']=='PLking0001'] == ['bulkking001']
+    assert [row['videoId'] for row in recovery_after['bulk']['items'] if row['playlistId']=='YS'] == ['shortvid001']
     assert [row['videoId'] for row in recovery_after['bulk']['items'] if row['playlistId']=='PLmusic0001'] == ['musicvideo1']
     assert not recovery_errors, recovery_errors
     recovery_context.close()
-    print('PASS: navigation unique, playlists séparées, pagination/WL/restauration, affichage WL legacy sans écriture et consolidations Shorts sans perte au transfert et au démarrage')
+    # If an earlier consolidation removed all King metadata, recover its verified public playlist and keep Shorts untouched.
+    public_recovery_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
+    public_recovery_page = public_recovery_context.new_page()
+    public_recovery_errors = []
+    public_recovery_page.on('pageerror', lambda exc: public_recovery_errors.append(str(exc)))
+    public_recovery_page.add_init_script('''(() => {
+      localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([{id:'YS',title:'Shorts enregistrés'},{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'jUI6jGHsnBg',title:'"The King" - The Speech - Make it England',position:0},{id:'shortvideo002',title:'Short conservé',position:1}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLmusic0001',JSON.stringify([{id:'musiclegacy1',title:'Musique à garder',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
+    })();''')
+    public_recovery_page.goto(url, wait_until='domcontentloaded')
+    public_recovery_page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    public_recovery_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLEx_gfBRxPGI\\\"] h4')?.textContent==='The King' && document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3")
+    assert public_recovery_page.locator('#playlistCount').inner_text() == '3 playlists'
+    assert set(public_recovery_page.locator('#bulkPlaylistGrid h4').all_text_contents()) == {'The King','Musique','Shorts enregistrés'}
+    assert public_recovery_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=PLEx_gfBRxPGI]').get_by_text('1 vidéo').count() == 1
+    assert public_recovery_page.locator('#watchLaterPlaylist .playlist-video-item').count() == 185
+    public_recovery_page.locator('[data-bulk-playlist-id=PLEx_gfBRxPGI] [data-bulk-view]').first.click()
+    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=jUI6jGHsnBg'))")
+    public_recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
+    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#legacyPlaylistItems a')).some(a=>a.href.includes('v=jUI6jGHsnBg'))")
+    public_recovery_after = public_recovery_page.evaluate('''async () => ({
+      lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
+      shorts:localStorage.getItem('ma-videotheque-playlist-videos-v1:YS'),
+      music:localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001'),
+      wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),
+      bulk:await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
+    })''')
+    assert ('PLEx_gfBRxPGI','The King') in {(row['id'],row['title']) for row in public_recovery_after['lists']}
+    assert json.loads(public_recovery_after['shorts'])[0]['id'] == 'jUI6jGHsnBg'
+    assert len(json.loads(public_recovery_after['shorts'])) == 2
+    assert json.loads(public_recovery_after['music']) == [{'id':'musiclegacy1','title':'Musique à garder','position':0}]
+    assert len(json.loads(public_recovery_after['wl'])) == 185
+    assert [row['videoId'] for row in public_recovery_after['bulk']['items'] if row['playlistId']=='PLEx_gfBRxPGI'] == ['jUI6jGHsnBg']
+    assert [row['title'] for row in public_recovery_after['bulk']['meta'] if row['playlistId']=='PLEx_gfBRxPGI'] == ['The King']
+    assert not [row for row in public_recovery_after['bulk']['items'] if row['playlistId']=='YS']
+    assert not public_recovery_errors, public_recovery_errors
+    public_recovery_context.close()
+    print('PASS: navigation unique, playlists séparées, récupération de The King depuis sa source publique, pagination/WL/restauration, affichage WL legacy sans écriture et consolidations Shorts sans perte')
     browser.close()
 server.shutdown()
