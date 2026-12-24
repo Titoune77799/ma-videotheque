@@ -377,13 +377,14 @@ with sync_playwright() as p:
     b64=lambda data:base64.urlsafe_b64encode(data).decode().rstrip('=')
     envelope={'format':'gz1','iv':b64(iv),'ciphertext':b64(cipher)}
     file_context.route('**/ys-transfer/11111111-1111-4111-8111-111111111111.json',lambda route:route.fulfill(status=200,content_type='application/json',body=json.dumps(envelope)))
-    file_page.goto(url+'?file-test#ys-file=11111111-1111-4111-8111-111111111111.'+b64(key),wait_until='domcontentloaded')
+    file_page.goto(url+'?file-test&ys-file=11111111-1111-4111-8111-111111111111.'+b64(key),wait_until='domcontentloaded')
     file_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('370 vidéo(s) reçue(s)')")
     assert 'partiel' in file_page.locator('#playlistStatus').inner_text()
     file_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=YS]')?.textContent.includes('371 vidéos')")
     file_page.reload(wait_until='domcontentloaded')
     file_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=YS]')?.textContent.includes('371 vidéos')")
     saved=file_page.evaluate('''async()=>({lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),wl:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:WL')),music:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001')),items:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction('items','readonly'),q=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve(q.result)};tx.onerror=()=>reject(tx.error)}})})''')
+    assert not file_page.evaluate("new URLSearchParams(location.search).has('ys-file')"), 'Le lien privé doit être retiré de l’adresse après usage'
     shorts=[row for row in saved['items'] if row['playlistId']=='YS']
     assert len(shorts)==371 and any(row['videoId']=='shortkept01' for row in shorts)
     assert all(any(stored['videoId']==row['id'] and stored['title']==row['title'] for stored in shorts) for row in fixture_rows)
