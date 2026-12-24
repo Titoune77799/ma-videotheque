@@ -18,13 +18,20 @@
 </main>
 <script>
 (async()=>{
-  const root='/ma-videotheque/',destination=root+'shorts-import-v11.html';
+  const root='/ma-videotheque/',destination=root+'shorts-import-v12.html';
   const status=document.getElementById('transferStatus'),home=document.getElementById('homeLink');
-  const match=location.pathname.match(/^\/ma-videotheque\/ys-direct(?:-v8|-v9|-v10|-v11)?\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\/?$/i);
+  const match=location.pathname.match(/^\/ma-videotheque\/ys-direct(?:-v8|-v9|-v10|-v11|-v12)?\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\/?$/i);
   if(!match){status.textContent='Cette adresse ne correspond pas à un transfert direct valide.';home.hidden=false;return}
   const [,transferId,key]=match;
-  status.textContent='Code reçu. Ouverture directe de la page d’import…';
-  location.replace(destination+'?ys-file='+encodeURIComponent(transferId+'.'+key));
+  const token=transferId+'.'+key;let sent=false;
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+    if(event.data?.type==='ys-v12-ready'&&!sent){sent=true;frame.contentWindow.postMessage({type:'ys-v12-transfer',token},location.origin)}
+  });
+  const frame=document.createElement('iframe');frame.id='shorts-import-v12-receiver';frame.title='Import privé des Shorts';frame.setAttribute('referrerpolicy','no-referrer');frame.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;background:#0f0f0f;display:block';
+  document.body.style.cssText='margin:0;min-height:100vh;padding:0;display:block;background:#0f0f0f;overflow:hidden';document.body.replaceChildren(frame);
+  try{history.replaceState(null,'',root)}catch{}
+  document.title='Import privé des Shorts';frame.src=destination;
 })();
 </script>
 </body>
