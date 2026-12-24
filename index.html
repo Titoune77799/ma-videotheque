@@ -500,6 +500,7 @@ body{background:#0f0f0f;color:#f1f1f1}
     return row;
   }
   let playlistStoreUsable=true;
+  let kingDuplicateCopiesFixed=0;
   function loadSavedPlaylists(){
     try{const raw=localStorage.getItem(PLAYLIST_KEY);if(!raw){savedPlaylists=[];return}const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length>PLAYLIST_STORE_MAX)throw new Error('invalid');const seen=new Set(),loaded=[];for(const item of parsed){const row=normalizePlaylistRecord(item);if(!row||seen.has(row.id))throw new Error('invalid');seen.add(row.id);loaded.push(row)}savedPlaylists=loaded}catch{playlistStoreUsable=false;savedPlaylists=[];$('#playlistRestoreBtn').disabled=true;$('#playlistExportBtn').disabled=true;$('#playlistStatus').textContent='Le stockage des playlists est illisible ou indisponible ; il est conservé sans modification.'}
   }
@@ -825,6 +826,7 @@ body{background:#0f0f0f;color:#f1f1f1}
         throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie le groupe Shorts consolidé après cette erreur.':'les valeurs locales antérieures ont été restaurées.'} ${writeError?.message||''}`);
       }
       try{if(sessionValues.length)sessionStorage.removeItem('ma-videotheque-ys-session-transfer-v1')}catch{}
+      kingDuplicateCopiesFixed=0;let kingCleanupError='';try{await repairTheKingDuplicateCopies()}catch(error){kingCleanupError=error?.message||'erreur de stockage'}
       savedPlaylists=updatedPlaylists;renderSavedPlaylists();
       if(sourceIds.includes(bulkSelectedId)){bulkSelectedId='';$('#bulkDetail').hidden=true}
       void renderBulkCards();if(bulkSelectedId===targetId)void renderBulkItems();
@@ -835,7 +837,8 @@ body{background:#0f0f0f;color:#f1f1f1}
           : `YouTube en indiquait ${payload.reportedCount.toLocaleString('fr-FR')} lors de la lecture ; le nombre reçu diffère du nombre annoncé.`;
       const destination=targetId===YSPlaylistImport.PLAYLIST_ID?'Shorts enregistrés':`la playlist existante « ${targetMeta.title} »`;
       const consolidation=sourceIds.length?` ${sourceIds.length.toLocaleString('fr-FR')} groupe(s) Shorts confirmé(s) identique(s) consolidé(s) dans cette seule carte ; leurs vidéos ont été conservées.`:'';
-      const message=`Import de Shorts enregistrés dans ${destination} : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${added} nouvelle(s) ajoutée(s), ${duplicates} déjà présente(s), ${total} au total dans ce groupe sur cet appareil. ${coverage}${consolidation} J’aime, WL et autres playlists distinctes inchangés.`;$('#playlistStatus').textContent=message;$('#bulkStatus').textContent=message;
+      const kingCleanupNotice=kingCleanupError?` Le contrôle des doublons exacts de The King est incomplet : ${kingCleanupError}.`:kingDuplicateCopiesFixed?` ${kingDuplicateCopiesFixed} copie(s) du même identifiant YouTube vérifié dans The King ont été retirées ; les vidéos distinctes sont conservées.`:'';
+      const message=`Import de Shorts enregistrés dans ${destination} : ${payload.videos.length} vidéo(s) reçue(s) dans le lien privé, ${added} nouvelle(s) ajoutée(s), ${duplicates} déjà présente(s), ${total} au total dans ce groupe sur cet appareil. ${coverage}${consolidation}${kingCleanupNotice} J’aime, WL et autres playlists distinctes inchangés.`;$('#playlistStatus').textContent=message;$('#bulkStatus').textContent=message;
       $('#playlistLibraryTitle').scrollIntoView({behavior:'smooth',block:'start'});
       }catch(error){const message=`Transfert YS retiré de l’URL mais non importé : ${error?.message||'erreur de validation'}. Les données locales, J’aime, WL, autres playlists et groupes sont préservés ; aucun transfert n’a été enregistré.`;$('#playlistStatus').textContent=message;$('#bulkStatus').textContent=message;$('#playlistStatus').scrollIntoView({behavior:'smooth',block:'center'})}
   }
@@ -935,6 +938,7 @@ body{background:#0f0f0f;color:#f1f1f1}
   }
   async function consolidateExistingShortsGroups(){
     if(!bulkDb)throw new Error('Base IndexedDB distincte indisponible.');
+    kingDuplicateCopiesFixed=0;
     loadSavedPlaylists();if(!playlistStoreUsable)return false;
     const titleKey=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr-FR').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' '),canonicalTitle=titleKey(YSPlaylistImport.PLAYLIST_TITLE),kingTitle='The King',kingTitleKey=titleKey(kingTitle),kingPlaylistId='PLEx_gfBRxPGI',kingVideoId='jUI6jGHsnBg',kingVideoTitle='"The King" - The Speech - Make it England',kingAliases=new Set([kingTitleKey,titleKey('The king speech make it England')]);
     const kingVideoAliases=new Set([titleKey(kingVideoTitle)]),isKingVideo=row=>String(row?.id||'')===kingVideoId||String(row?.videoId||'')===kingVideoId||kingVideoAliases.has(titleKey(row?.title));
@@ -959,6 +963,7 @@ body{background:#0f0f0f;color:#f1f1f1}
     const kingTargetId=savedPlaylists.find(isKingRow)?.id||kingPlaylistId,shortsRows=savedPlaylists.filter(isShortsRow),kingLegacyRows=loadPlaylistVideoSnapshot(kingTargetId),kingBulkCount=await bulkCount(kingTargetId);
     if(kingBulkCount>100000)throw new Error('Le groupe The King dépasse la limite de déplacement sûr ; aucune vidéo source n’a été supprimée.');
     const kingBulkPage=await bulkReadPage(kingTargetId,0,kingBulkCount);if(kingBulkPage.rows.length!==kingBulkCount)throw new Error('Lecture incomplète de The King ; aucune vidéo source n’a été supprimée.');
+    await dedupeKnownKingCopies(kingTargetId,kingLegacyRows,kingBulkPage.rows);
     let kingVideoMovedFromShorts=false;const kingAlreadyStored=kingLegacyRows.some(isKingVideo)||kingBulkPage.rows.some(isKingVideo),sourceLegacyMatches=[],sourceBulkMatches=[];
     for(const source of shortsRows){const count=await bulkCount(source.id);if(count>100000)continue;const page=await bulkReadPage(source.id,0,count);if(page.rows.length!==count)throw new Error('Lecture incomplète de Shorts ; aucune vidéo n’a été déplacée.');const rows=loadPlaylistVideoSnapshot(source.id);for(const row of rows)if(isKingVideo(row))sourceLegacyMatches.push({id:source.id,row});for(const row of page.rows)if(isKingVideo(row))sourceBulkMatches.push({id:source.id,row})}
     let movedBulkTarget=null;
@@ -998,6 +1003,20 @@ body{background:#0f0f0f;color:#f1f1f1}
     await renderBulkCards();if(bulkSelectedId===targetId)await renderBulkItems();
     $('#playlistStatus').textContent=`${sourceIds.length.toLocaleString('fr-FR')} groupe(s) Shorts confirmé(s) identique(s) consolidé(s) dans la playlist existante « ${target.title} ». Les vidéos ont été conservées ; J’aime, À regarder plus tard et les autres playlists restent inchangés.${publicKingRestored?' « The King » a aussi été recréée séparément avec sa vidéo publique.':''}${kingVideoMovedFromShorts?' La vidéo The King Speech a été déplacée vers son groupe.':''}`;
     return true;
+  }
+  async function dedupeKnownKingCopies(playlistId,legacyRows,bulkRows){
+    const videoId='jUI6jGHsnBg',matches=bulkRows.filter(row=>String(row?.videoId||'')===videoId),keep=matches.find(row=>String(row?.title||'').trim())||matches[0]||null;
+    const duplicateKeys=matches.filter(row=>row!==keep&&typeof row.itemKey==='string').map(row=>row.itemKey),keptLegacy=[];let legacyKept=false,legacyRemoved=0;
+    for(const row of legacyRows){if(String(row?.id||'')===videoId){if(keep||legacyKept){legacyRemoved++;continue}legacyKept=true}keptLegacy.push(row)}
+    if(duplicateKeys.length)await new Promise((resolve,reject)=>{const tx=bulkDb.transaction(BULK_ITEMS,'readwrite'),items=tx.objectStore(BULK_ITEMS);for(const itemKey of duplicateKeys)items.delete([playlistId,itemKey]);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Nettoyage des copies exactes de The King impossible.'));tx.onabort=()=>reject(tx.error||new Error('Nettoyage des copies exactes de The King annulé.'))});
+    if(legacyRemoved){const key=PLAYLIST_VIDEO_PREFIX+playlistId;if(keptLegacy.length)localStorage.setItem(key,JSON.stringify(keptLegacy));else localStorage.removeItem(key)}
+    kingDuplicateCopiesFixed+=duplicateKeys.length+legacyRemoved;
+    return duplicateKeys.length+legacyRemoved;
+  }
+  async function repairTheKingDuplicateCopies(){
+    const playlistId='PLEx_gfBRxPGI',legacyRows=loadPlaylistVideoSnapshot(playlistId);let bulkRows=[];
+    if(bulkDb){const count=await bulkCount(playlistId);if(count){const page=await bulkReadPage(playlistId,0,count);if(page.rows.length!==count)throw new Error('Lecture incomplète des éléments The King.');bulkRows=page.rows}}
+    return dedupeKnownKingCopies(playlistId,legacyRows,bulkRows);
   }
   function bulkSavePage(playlist,items,nextToken,received,status,errorMessage=''){
     return new Promise((resolve,reject)=>{const tx=bulkDb.transaction([BULK_META,BULK_ITEMS],'readwrite'),itemStore=tx.objectStore(BULK_ITEMS),metaStore=tx.objectStore(BULK_META),now=Date.now();
