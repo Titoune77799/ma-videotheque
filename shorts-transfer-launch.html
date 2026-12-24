@@ -36,10 +36,11 @@
       const envelope=await response.json();
       if(!envelope||envelope.format!=='gz1'||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string')throw new Error('Le paquet chiffré reçu est invalide.');
       const encoded=`gz1.${pieces[1]}.${envelope.iv}.${envelope.ciphertext}`;
-      if(encoded.length>48000)throw new Error('Le paquet dépasse la taille admise pour le transfert direct.');
+      if(encoded.length>256000)throw new Error('Le paquet dépasse la taille admise pour le transfert direct.');
+      try{sessionStorage.setItem('ma-videotheque-ys-session-transfer-v1',encoded)}catch{throw new Error('Le stockage temporaire sécurisé du navigateur est indisponible.')}
       state.textContent='Paquet reçu. Ouverture de la vidéothèque pour l’enregistrement…';
-      detail.textContent='Le transfert reste chiffré pendant le passage à la vidéothèque; aucune liste distincte ne sera fusionnée.';
-      const target=new URL('./shorts-import-v2.html',location.href);target.hash='ys-inline='+encoded;
+      detail.textContent='Le paquet chiffré passe temporairement dans cette session du navigateur; aucune liste distincte ne sera fusionnée.';
+      const target=new URL('./shorts-import-v2.html',location.href);target.searchParams.set('ys-session','1');
       location.replace(target.href);
     }catch(error){state.textContent='Le code du lien est arrivé, mais le passage à l’import n’a pas pu être préparé.';state.className='error';detail.textContent=error?.message||'Erreur de préparation.'}
   })();

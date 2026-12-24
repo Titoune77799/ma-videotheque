@@ -261,7 +261,7 @@ body{background:#0f0f0f;color:#f1f1f1}
   let db, videos=[], savedPlaylists=[], hiddenVideoKeys=new Set(), filter='youtube-verified', snapshotAt=0, snapshotChannel=null, visibleLimit=PAGE_SIZE, googleToken='', googleTokenExpiresAt=0, gisTokenClient=null, oauthAction='', oauthTimer=0, youtubeImportRunning=false, durationLookupRunning=false, durationAbortController=null, bulkRunActive=false, bulkStopRequested=false, bulkDb=null, bulkSelectedId='', bulkViewOffset=0;
   const $=s=>document.querySelector(s); const grid=$('#videoGrid'), empty=$('#emptyState'), toast=$('#toast');
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const ysTransferPendingAtStartup=['ys-inline','ys-relay','ys-file'].some(name=>new URLSearchParams(location.hash.slice(1)).has(name)||new URLSearchParams(location.search).has(name));
+  const ysTransferPendingAtStartup=['ys-inline','ys-relay','ys-file','ys-session'].some(name=>new URLSearchParams(location.hash.slice(1)).has(name)||new URLSearchParams(location.search).has(name));
   function say(msg){toast.textContent=msg;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2300)}
   function platformOf(url){try{const h=new URL(url).hostname.toLowerCase();if(h==='youtu.be'||h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtube-nocookie.com'||h.endsWith('.youtube-nocookie.com'))return'youtube';if(h==='tiktok.com'||h.endsWith('.tiktok.com'))return'tiktok'}catch{}return''}
   function validUrl(url){try{const u=new URL(url);return ['http:','https:'].includes(u.protocol)&&!!platformOf(url)}catch{return false}}
@@ -743,12 +743,12 @@ body{background:#0f0f0f;color:#f1f1f1}
   }
   // Dedicated one-playlist receiver. It is intentionally separate from existing playlist/WL transfer handlers.
   async function consumeYsInlineTransfer(){
-    const params=new URLSearchParams(location.hash.slice(1)),queryParams=new URLSearchParams(location.search),inlineValues=params.getAll('ys-inline'),relayValues=params.getAll('ys-relay'),fileValues=[...params.getAll('ys-file'),...queryParams.getAll('ys-file')];if(!inlineValues.length&&!relayValues.length&&!fileValues.length)return;
-    try{queryParams.delete('ys-file');const retainedQuery=queryParams.toString();history.replaceState(null,'',location.pathname+(retainedQuery?'?'+retainedQuery:''));$('#bulkStatus').textContent='Réception du transfert privé des Shorts…'}catch{const message='Impossible de retirer le lien de transfert de la barre d’adresse ; aucun import effectué. Vérifie la barre d’adresse.';$('#playlistStatus').textContent=message;$('#bulkStatus').textContent=message;return}
+    const params=new URLSearchParams(location.hash.slice(1)),queryParams=new URLSearchParams(location.search),inlineValues=params.getAll('ys-inline'),relayValues=params.getAll('ys-relay'),fileValues=[...params.getAll('ys-file'),...queryParams.getAll('ys-file')],sessionValues=queryParams.getAll('ys-session');if(!inlineValues.length&&!relayValues.length&&!fileValues.length&&!sessionValues.length)return;
+    try{queryParams.delete('ys-file');queryParams.delete('ys-session');const retainedQuery=queryParams.toString();history.replaceState(null,'',location.pathname+(retainedQuery?'?'+retainedQuery:''));$('#bulkStatus').textContent='Réception du transfert privé des Shorts…'}catch{const message='Impossible de retirer le lien de transfert de la barre d’adresse ; aucun import effectué. Vérifie la barre d’adresse.';$('#playlistStatus').textContent=message;$('#bulkStatus').textContent=message;return}
     try{
-      if(inlineValues.length+relayValues.length+fileValues.length!==1)throw new Error('Le lien doit contenir un seul paramètre de transfert YS.');
+      if(inlineValues.length+relayValues.length+fileValues.length+sessionValues.length!==1)throw new Error('Le lien doit contenir un seul paramètre de transfert YS.');
       if(!window.isSecureContext||!crypto.subtle)throw new Error('WebCrypto exige HTTPS et un navigateur compatible.');
-      let encoded=inlineValues[0]||'';
+      let encoded=inlineValues[0]||'';if(sessionValues.length){try{encoded=sessionStorage.getItem('ma-videotheque-ys-session-transfer-v1')||''}catch{throw new Error('Le stockage temporaire du transfert est inaccessible.')}if(!encoded)throw new Error('Le passage de session ne contient aucun paquet de transfert.')}
       if(relayValues.length){
         const transfer=relayValues[0].split('.');if(transfer.length!==3||! /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(transfer[0]))throw new Error('Format attendu : #ys-relay=<identifiant>.<clé>.<jeton>.');
         const key=fromB64url(transfer[1],32),access=fromB64url(transfer[2],32);if(key.length!==32||access.length!==32)throw new Error('Clé ou jeton de transfert invalide.');
@@ -824,6 +824,7 @@ body{background:#0f0f0f;color:#f1f1f1}
         let rollbackFailed=false;try{for(const [id,value] of previousVideoRaws){const key=PLAYLIST_VIDEO_PREFIX+id;if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)}if(previousListRaw===null)localStorage.removeItem(PLAYLIST_KEY);else localStorage.setItem(PLAYLIST_KEY,previousListRaw)}catch{rollbackFailed=true}
         throw new Error(`Écriture locale impossible ; ${rollbackFailed?'vérifie le groupe Shorts consolidé après cette erreur.':'les valeurs locales antérieures ont été restaurées.'} ${writeError?.message||''}`);
       }
+      try{if(sessionValues.length)sessionStorage.removeItem('ma-videotheque-ys-session-transfer-v1')}catch{}
       savedPlaylists=updatedPlaylists;renderSavedPlaylists();
       if(sourceIds.includes(bulkSelectedId)){bulkSelectedId='';$('#bulkDetail').hidden=true}
       void renderBulkCards();if(bulkSelectedId===targetId)void renderBulkItems();
