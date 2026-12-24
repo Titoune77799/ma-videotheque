@@ -303,21 +303,31 @@ with sync_playwright() as p:
     public_recovery_page.on('pageerror', lambda exc: public_recovery_errors.append(str(exc)))
     public_recovery_page.add_init_script('''(() => {
       localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([{id:'YS',title:'Shorts enregistrés'},{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}]));
-      localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'jUI6jGHsnBg',title:'"The King" - The Speech - Make it England',position:0},{id:'shortvideo002',title:'Short conservé',position:1}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLmusic0001',JSON.stringify([{id:'musiclegacy1',title:'Musique à garder',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
     })();''')
     public_recovery_page.goto(url, wait_until='domcontentloaded')
+    public_recovery_page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    public_recovery_page.evaluate('''async () => {
+      await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['playlists','items'],'readwrite');
+        tx.objectStore('playlists').put({playlistId:'YS',title:'Shorts enregistrés',status:'error',nextPageToken:'',receivedLastRun:0,errorMessage:'Erreur temporaire YouTube API HTTP 500 (backendError).',updatedAt:Date.now()});
+        tx.objectStore('items').put({playlistId:'YS',itemKey:'short-error0',title:'Short local à conserver',videoId:'shortvid001',position:0,sortPosition:0,addedAt:'',videoPublishedAt:'',receivedAt:Date.now()});
+        tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)};request.onerror=()=>reject(request.error)});
+    }''')
+    public_recovery_page.reload(wait_until='domcontentloaded')
     public_recovery_page.wait_for_selector('#pairingImportBtn:not([disabled])')
     public_recovery_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=\\\"PLEx_gfBRxPGI\\\"] h4')?.textContent==='The King' && document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3")
     assert public_recovery_page.locator('#playlistCount').inner_text() == '3 playlists'
     assert set(public_recovery_page.locator('#bulkPlaylistGrid h4').all_text_contents()) == {'The King','Musique','Shorts enregistrés'}
     assert public_recovery_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=PLEx_gfBRxPGI]').get_by_text('1 vidéo').count() == 1
     assert public_recovery_page.locator('#watchLaterPlaylist .playlist-video-item').count() == 185
+    assert 'Les contenus déjà enregistrés restent disponibles' in public_recovery_page.locator('#bulkStatus').inner_text()
+    assert 'Aucun contenu de playlist' not in public_recovery_page.locator('#bulkStatus').inner_text()
     public_recovery_page.locator('[data-bulk-playlist-id=PLEx_gfBRxPGI] [data-bulk-view]').first.click()
     public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=jUI6jGHsnBg'))")
     public_recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
-    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#legacyPlaylistItems a')).some(a=>a.href.includes('v=jUI6jGHsnBg'))")
+    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=shortvid001'))")
     public_recovery_after = public_recovery_page.evaluate('''async () => ({
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       shorts:localStorage.getItem('ma-videotheque-playlist-videos-v1:YS'),
@@ -326,13 +336,14 @@ with sync_playwright() as p:
       bulk:await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})
     })''')
     assert ('PLEx_gfBRxPGI','The King') in {(row['id'],row['title']) for row in public_recovery_after['lists']}
-    assert json.loads(public_recovery_after['shorts'])[0]['id'] == 'jUI6jGHsnBg'
-    assert len(json.loads(public_recovery_after['shorts'])) == 2
+    assert json.loads(public_recovery_after['shorts']) == []
     assert json.loads(public_recovery_after['music']) == [{'id':'musiclegacy1','title':'Musique à garder','position':0}]
     assert len(json.loads(public_recovery_after['wl'])) == 185
     assert [row['videoId'] for row in public_recovery_after['bulk']['items'] if row['playlistId']=='PLEx_gfBRxPGI'] == ['jUI6jGHsnBg']
     assert [row['title'] for row in public_recovery_after['bulk']['meta'] if row['playlistId']=='PLEx_gfBRxPGI'] == ['The King']
-    assert not [row for row in public_recovery_after['bulk']['items'] if row['playlistId']=='YS']
+    assert [row['videoId'] for row in public_recovery_after['bulk']['items'] if row['playlistId']=='YS'] == ['shortvid001']
+    shorts_meta=next(row for row in public_recovery_after['bulk']['meta'] if row['playlistId']=='YS')
+    assert shorts_meta['status']=='error' and shorts_meta['receivedLastRun']==0 and 'HTTP 500' in shorts_meta['errorMessage']
     assert not public_recovery_errors, public_recovery_errors
     public_recovery_context.close()
     print('PASS: navigation unique, playlists séparées, récupération de The King depuis sa source publique, pagination/WL/restauration, affichage WL legacy sans écriture et consolidations Shorts sans perte')
