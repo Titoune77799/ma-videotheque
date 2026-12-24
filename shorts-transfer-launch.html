@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>Import direct des Shorts</title>
+  <style>
+    :root{color-scheme:dark;font-family:Arial,system-ui,sans-serif;background:#0f0f0f;color:#f1f1f1}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px}
+    main{width:min(100%,520px);border:1px solid #333;border-radius:18px;background:#181818;padding:22px}
+    h1{font-size:1.3rem;margin:0 0 12px}p{line-height:1.5;color:#ddd}#state{font-weight:650;color:#fff}
+    .error{color:#ffb0b0!important}.hint{font-size:.9rem;color:#aaa}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Import direct des Shorts</h1>
+    <p id="state" role="status" aria-live="polite">Vérification du lien…</p>
+    <p id="detail" class="hint">Aucun fichier à télécharger. Les données locales existantes restent dans le stockage de cette vidéothèque.</p>
+  </main>
+  <script>
+  (async()=>{
+    const state=document.querySelector('#state'),detail=document.querySelector('#detail');
+    const params=new URLSearchParams(location.search),values=params.getAll('ys-file');
+    try{params.delete('ys-file');const rest=params.toString();history.replaceState(null,'',location.pathname+(rest?'?'+rest:''))}
+    catch{state.textContent='La page de transfert est ouverte, mais le code privé n’a pas pu être retiré de l’adresse.';state.className='error';return}
+    if(values.length!==1){state.textContent=values.length?'Le lien contient plusieurs codes; aucun import n’a été lancé.':'La page de transfert est ouverte, mais le code privé n’est pas arrivé avec le lien. Aucun import n’a été lancé.';state.className='error';return}
+    const pieces=values[0].split('.');
+    if(pieces.length!==2||! /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(pieces[0])||! /^[A-Za-z0-9_-]{43}$/.test(pieces[1])){state.textContent='Le lien a reçu un code de format invalide. Aucune donnée locale n’a été modifiée.';state.className='error';return}
+    state.textContent='Code reçu. Préparation du transfert direct…';
+    try{
+      const response=await fetch(new URL('ys-transfer/'+pieces[0]+'.json',location.href).href,{method:'GET',mode:'same-origin',cache:'no-store',credentials:'omit'});
+      if(!response.ok)throw new Error(`Paquet de transfert inaccessible (HTTP ${response.status}).`);
+      const envelope=await response.json();
+      if(!envelope||envelope.format!=='gz1'||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string')throw new Error('Le paquet chiffré reçu est invalide.');
+      const encoded=`gz1.${pieces[1]}.${envelope.iv}.${envelope.ciphertext}`;
+      if(encoded.length>48000)throw new Error('Le paquet dépasse la taille admise pour le transfert direct.');
+      state.textContent='Paquet reçu. Ouverture de la vidéothèque pour l’enregistrement…';
+      detail.textContent='Le transfert reste chiffré pendant le passage à la vidéothèque; aucune liste distincte ne sera fusionnée.';
+      const target=new URL('./shorts-import-v2.html',location.href);target.hash='ys-inline='+encoded;
+      location.replace(target.href);
+    }catch(error){state.textContent='Le code du lien est arrivé, mais le passage à l’import n’a pas pu être préparé.';state.className='error';detail.textContent=error?.message||'Erreur de préparation.'}
+  })();
+  </script>
+</body>
+</html>
