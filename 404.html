@@ -20,6 +20,8 @@
 (async()=>{
   const root='/ma-videotheque/',destination=root+'shorts-import-v12.html';
   const status=document.getElementById('transferStatus'),home=document.getElementById('homeLink');
+  const filenameMatch=location.pathname.match(/^\/ma-videotheque\/shorts-import-v14-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\.html$/i);
+  if(filenameMatch){status.textContent='Lien v14 reconnu ; ouverture directe du récepteur…';location.replace(root+'shorts-import-v14.html?ys-file='+encodeURIComponent(filenameMatch[1]+'.'+filenameMatch[2]));return}
   const match=location.pathname.match(/^\/ma-videotheque\/ys-direct(?:-v8|-v9|-v10|-v11|-v12)?\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\/?$/i);
   if(!match){status.textContent='Cette adresse ne correspond pas à un transfert direct valide.';home.hidden=false;return}
   const [,transferId,key]=match;
