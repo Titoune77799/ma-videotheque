@@ -180,7 +180,7 @@ with sync_playwright() as p:
     assert '2 nouvelle(s) ajoutée(s)' in merged['status'] and '1 déjà présente(s)' in merged['status'] and '9 au total' in merged['status']
     assert '2 groupe(s) Shorts confirmé(s) identique(s)' in merged['status']
     assert not merge_errors, merge_errors
-    # Startup consolidation runs on ordinary loads but skips any page that arrives with a YS transfer fragment.
+    # Startup consolidation runs on ordinary loads but skips any page that arrives with a YS transfer query.
     startup_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
     startup_page = startup_context.new_page()
     startup_errors = []
@@ -197,10 +197,11 @@ with sync_playwright() as p:
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLmusic0001',JSON.stringify([{id:'musiclegacy1',title:'Musique locale',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
     })();''')
-    startup_page.goto(url + '#ys-inline=not-a-valid-transfer', wait_until='domcontentloaded')
+    startup_page.goto(url + '?ys-file=not-a-valid-transfer', wait_until='domcontentloaded')
     startup_page.wait_for_selector('#pairingImportBtn:not([disabled])')
     startup_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('Transfert YS retiré de l’URL mais non importé')")
-    assert startup_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 5, 'An incoming YS fragment must skip startup consolidation'
+    assert startup_page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 5, 'An incoming YS query must skip startup consolidation'
+    assert 'Transfert YS retiré de l’URL mais non importé' in startup_page.locator('#bulkStatus').inner_text()
     startup_page.evaluate('''async () => {
       await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
         for(const id of ['PLauto0001','PLauto0002','PLking0001','YS','PLmusic0001'])meta.put({playlistId:id,title:id==='PLmusic0001'?'Musique':id==='PLking0001'?'The king speech make it England':'Shorts enregistrés',status:'complete',nextPageToken:''});
@@ -380,6 +381,7 @@ with sync_playwright() as p:
     file_page.goto(url+'?file-test&ys-file=11111111-1111-4111-8111-111111111111.'+b64(key),wait_until='domcontentloaded')
     file_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('370 vidéo(s) reçue(s)')")
     assert 'partiel' in file_page.locator('#playlistStatus').inner_text()
+    assert '370 vidéo(s) reçue(s)' in file_page.locator('#bulkStatus').inner_text() and 'HTTP 500' not in file_page.locator('#bulkStatus').inner_text()
     file_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=YS]')?.textContent.includes('371 vidéos')")
     file_page.reload(wait_until='domcontentloaded')
     file_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=YS]')?.textContent.includes('371 vidéos')")
