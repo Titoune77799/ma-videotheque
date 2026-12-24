@@ -20,12 +20,11 @@
 (async()=>{
   const root='/ma-videotheque/',destination=root+'shorts-import-v7.html';
   const status=document.getElementById('transferStatus'),home=document.getElementById('homeLink');
-  const match=location.pathname.match(/^\/ma-videotheque\/ys-direct(?:-v8)?\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\/?$/i);
+  const match=location.pathname.match(/^\/ma-videotheque\/ys-direct(?:-v8|-v9)?\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\/?$/i);
   if(!match){status.textContent='Cette adresse ne correspond pas à un transfert direct valide.';home.hidden=false;return}
   const [,transferId,key]=match;
-  try{history.replaceState(null,'',destination)}catch{status.textContent='Impossible de retirer le code privé de cette adresse.';home.hidden=false;return}
-  status.textContent='Lien reçu. Ouverture directe de la page d’import…';
-  location.replace(destination+'?ys-file='+encodeURIComponent(transferId+'.'+key));
+  status.textContent='Code reçu. Ouverture directe de la page d’import…';
+  location.replace(destination+'#ys-file='+encodeURIComponent(transferId+'.'+key));
 })();
 </script>
 </body>
