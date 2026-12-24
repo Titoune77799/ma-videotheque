@@ -761,8 +761,8 @@ body{background:#0f0f0f;color:#f1f1f1}
         const transfer=fileValues[0].split('.');if(transfer.length!==2||! /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(transfer[0]))throw new Error('Format du lien YS compact invalide.');
         const response=await fetch(new URL('ys-transfer/'+transfer[0]+'.json',location.href).href,{method:'GET',mode:'same-origin',cache:'no-store',credentials:'omit'});
         if(!response.ok)throw new Error(`Paquet YS temporaire indisponible (HTTP ${response.status}).`);
-        const envelope=await response.json();if(!envelope||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string')throw new Error('Paquet YS temporaire invalide.');
-        encoded=`pk1.${transfer[1]}.${envelope.iv}.${envelope.ciphertext}`;
+        const envelope=await response.json();if(!envelope||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string'||(envelope.format!==undefined&&!['pk1','gz1'].includes(envelope.format)))throw new Error('Paquet YS temporaire invalide.');
+        encoded=`${envelope.format||'pk1'}.${transfer[1]}.${envelope.iv}.${envelope.ciphertext}`;
       }
       if(typeof encoded!=='string'||encoded.length>Math.ceil(WL_TRANSFER_MAX*4/3)+128)throw new Error('Fragment chiffré trop volumineux.');
       const parts=encoded.split('.');if(parts.length!==4||!['gz1','pk1'].includes(parts[0]))throw new Error('Format attendu : transfert YS chiffré invalide.');

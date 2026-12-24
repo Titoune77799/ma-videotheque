@@ -1,9 +1,13 @@
 """Regression test: python3 tests/playlist-view.test.py (requires Playwright and Chromium)."""
+import base64
+import gzip
 import json
+import os
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
@@ -348,6 +352,46 @@ with sync_playwright() as p:
     assert shorts_meta['status']=='error' and shorts_meta['receivedLastRun']==0 and 'HTTP 500' in shorts_meta['errorMessage']
     assert not public_recovery_errors, public_recovery_errors
     public_recovery_context.close()
-    print('PASS: navigation unique, déplacement ciblé de The King hors de Shorts, autres vidéos/playlists/WL préservées, pagination/restauration et consolidations Shorts sans perte')
+    # A short encrypted link must import 370 titled videos into the existing Shorts group,
+    # preserve a preexisting bulk item and other playlists, and persist after a reload.
+    file_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
+    file_page = file_context.new_page()
+    file_errors = []
+    file_page.on('pageerror', lambda exc: file_errors.append(str(exc)))
+    file_page.goto(url, wait_until='domcontentloaded')
+    file_page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    file_page.evaluate('''async () => {
+      localStorage.setItem('ma-videotheque-playlists-v1',JSON.stringify([{id:'YS',title:'Shorts enregistrés'},{id:'PLEx_gfBRxPGI',title:'The King'},{id:'PLmusic0001',title:'Musique'},{id:'WL',title:'À regarder plus tard'}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify(Array.from({length:185},(_,i)=>({id:String(i+1).padStart(11,'0'),title:'WL vidéo '+(i+1),position:i}))));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:PLmusic0001',JSON.stringify([{id:'musiclegacy',title:'Musique à garder',position:0}]));
+      await new Promise((resolve,reject)=>{const req=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);req.onsuccess=()=>{const db=req.result,tx=db.transaction(['playlists','items'],'readwrite'),meta=tx.objectStore('playlists'),items=tx.objectStore('items');
+        meta.put({playlistId:'YS',title:'Shorts enregistrés',status:'error',receivedLastRun:0,errorMessage:'HTTP 500 backendError'});
+        items.put({playlistId:'YS',itemKey:'kept',videoId:'shortkept01',title:'Short conservé',position:0,sortPosition:0});
+        items.put({playlistId:'PLEx_gfBRxPGI',itemKey:'king',videoId:'jUI6jGHsnBg',title:'The King Speech',position:0,sortPosition:0});
+        tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};req.onerror=()=>reject(req.error)});
+    }''')
+    fixture_rows=[{'id':str(i).zfill(11),'title':f'Titre YouTube {i}','position':i} for i in range(370)]
+    fixture={'version':1,'playlistId':'YS','title':'Shorts enregistrés','reportedCount':391,'videos':fixture_rows}
+    key,iv=os.urandom(32),os.urandom(12)
+    cipher=AESGCM(key).encrypt(iv,gzip.compress(json.dumps(fixture,ensure_ascii=False).encode()),None)
+    b64=lambda data:base64.urlsafe_b64encode(data).decode().rstrip('=')
+    envelope={'format':'gz1','iv':b64(iv),'ciphertext':b64(cipher)}
+    file_context.route('**/ys-transfer/11111111-1111-4111-8111-111111111111.json',lambda route:route.fulfill(status=200,content_type='application/json',body=json.dumps(envelope)))
+    file_page.goto(url+'?file-test#ys-file=11111111-1111-4111-8111-111111111111.'+b64(key),wait_until='domcontentloaded')
+    file_page.wait_for_function("document.querySelector('#playlistStatus').textContent.includes('370 vidéo(s) reçue(s)')")
+    assert 'partiel' in file_page.locator('#playlistStatus').inner_text()
+    file_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=YS]')?.textContent.includes('371 vidéos')")
+    file_page.reload(wait_until='domcontentloaded')
+    file_page.wait_for_function("document.querySelector('#bulkPlaylistGrid [data-bulk-playlist-id=YS]')?.textContent.includes('371 vidéos')")
+    saved=file_page.evaluate('''async()=>({lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),wl:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:WL')),music:JSON.parse(localStorage.getItem('ma-videotheque-playlist-videos-v1:PLmusic0001')),items:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction('items','readonly'),q=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve(q.result)};tx.onerror=()=>reject(tx.error)}})})''')
+    shorts=[row for row in saved['items'] if row['playlistId']=='YS']
+    assert len(shorts)==371 and any(row['videoId']=='shortkept01' for row in shorts)
+    assert all(any(stored['videoId']==row['id'] and stored['title']==row['title'] for stored in shorts) for row in fixture_rows)
+    assert [row['videoId'] for row in saved['items'] if row['playlistId']=='PLEx_gfBRxPGI']==['jUI6jGHsnBg']
+    assert len(saved['wl'])==185 and saved['music']==[{'id':'musiclegacy','title':'Musique à garder','position':0}]
+    assert [row['title'] for row in saved['lists']]==['Shorts enregistrés','The King','Musique','À regarder plus tard']
+    assert not file_errors, file_errors
+    file_context.close()
+    print('PASS: import privé de 370 Shorts avec titres et maintien après rechargement ; The King, autres vidéos/playlists et 185 WL préservées')
     browser.close()
 server.shutdown()
