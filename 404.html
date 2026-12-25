@@ -20,7 +20,7 @@
 (async()=>{
   const root='/ma-videotheque/',destination=root+'shorts-import-v12.html';
   const status=document.getElementById('transferStatus'),home=document.getElementById('homeLink');
-  const filenameMatch=location.pathname.match(/^\/ma-videotheque\/shorts-import-v14(?:-r2)?-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\.html$/i);
+  const filenameMatch=location.pathname.match(/^\/ma-videotheque\/shorts-import-v14(?:-r[0-9]+)?-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\.html$/i);
   if(filenameMatch){
     const token=filenameMatch[1]+'.'+filenameMatch[2];let sent=false;
     const frame=document.createElement('iframe');frame.id='shorts-import-v14-receiver';frame.title='Import privé des Shorts';frame.setAttribute('referrerpolicy','no-referrer');frame.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;background:#0f0f0f;display:block';
