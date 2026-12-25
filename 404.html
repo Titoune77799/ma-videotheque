@@ -20,9 +20,9 @@
 (async()=>{
   const root='/ma-videotheque/',destination=root+'shorts-import-v12.html';
   const status=document.getElementById('transferStatus'),home=document.getElementById('homeLink');
-  const filenameMatch=location.pathname.match(/^\/ma-videotheque\/shorts-import-v14(?:-r[0-9]+)?-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\.html$/i);
-  if(filenameMatch){
-    const token=filenameMatch[1]+'.'+filenameMatch[2];let sent=false;
+  const routeMatch=location.pathname.match(/^\/ma-videotheque\/(?:shorts-import-v14(?:-r[0-9]+)?-|ys-direct-v14\/)([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})(?:\.html)?$/i);
+  if(routeMatch){
+    const token=routeMatch[1]+'.'+routeMatch[2];let sent=false;
     const frame=document.createElement('iframe');frame.id='shorts-import-v14-receiver';frame.title='Import privé des Shorts';frame.setAttribute('referrerpolicy','no-referrer');frame.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;background:#0f0f0f;display:block';
     window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==frame.contentWindow)return;if(event.data?.type==='ys-v14-ready'&&!sent){sent=true;frame.contentWindow.postMessage({type:'ys-v14-transfer',token},location.origin);try{history.replaceState(null,'',root)}catch{}}});
     document.body.style.cssText='margin:0;min-height:100vh;padding:0;display:block;background:#0f0f0f;overflow:hidden';document.body.replaceChildren(frame);document.title='Import privé des Shorts';frame.src=root+'shorts-import-v14.html';return
