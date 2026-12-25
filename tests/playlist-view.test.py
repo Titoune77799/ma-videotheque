@@ -48,6 +48,9 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='À regarder plus tard' && document.querySelector('#legacyPlaylistItems a.playlist-video-link')?.dataset.videoId==='watchvideo1'")
     assert page.locator('#bulkDetailArt').evaluate("node => getComputedStyle(node).display!=='none' && node.getBoundingClientRect().width>0")
     wl_video = page.locator('#legacyPlaylistItems a.playlist-video-link').first
+    wl_title = wl_video.locator('.playlist-video-title')
+    assert wl_title.inner_text() == 'À voir demain'
+    assert wl_title.evaluate("node => getComputedStyle(node).webkitLineClamp") == '2'
     assert wl_video.get_attribute('href') == '#bulkPlayerStage' and wl_video.get_attribute('target') is None
     wl_video.click()
     page.wait_for_function("window.__cuePlayerConfig?.videoId==='watchvideo1'")
@@ -95,10 +98,12 @@ with sync_playwright() as p:
     mobile_row = page.locator('#bulkItems li').first.evaluate('''li => {
       const link=li.querySelector('.youtube-video-link'),thumb=li.querySelector('.youtube-video-thumb'),title=li.querySelector('.youtube-video-title'),meta=li.querySelector('.bulk-item-meta');
       const image=thumb.getBoundingClientRect(),heading=title.getBoundingClientRect(),details=meta.getBoundingClientRect();
-      return {rowDisplay:getComputedStyle(li).display,titleWidth:heading.width,titleLeft:heading.left,thumbRight:image.right,metaLeft:details.left,metaTop:details.top,titleBottom:heading.bottom};
+      return {rowDisplay:getComputedStyle(li).display,titleWidth:heading.width,titleLeft:heading.left,thumbRight:image.right,metaLeft:details.left,metaTop:details.top,titleBottom:heading.bottom,titleText:title.textContent,titleFontSize:getComputedStyle(title).fontSize,titleLineClamp:getComputedStyle(title).webkitLineClamp};
     }''')
     assert mobile_row['rowDisplay'] == 'block'
     assert mobile_row['titleWidth'] > 100, mobile_row
+    assert mobile_row['titleText'] == 'Vidéo 0 — opinion: Part 2/2, un titre long à lire sur mobile', mobile_row
+    assert mobile_row['titleFontSize'] == '14px' and mobile_row['titleLineClamp'] == '2', mobile_row
     assert mobile_row['titleLeft'] >= mobile_row['thumbRight'] - 1, mobile_row
     assert abs(mobile_row['metaLeft'] - mobile_row['titleLeft']) < 4, mobile_row
     assert mobile_row['metaTop'] >= mobile_row['titleBottom'] - 1, mobile_row
