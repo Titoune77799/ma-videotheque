@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>Transfert privé des Shorts</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:#0f0f0f;color:#f1f1f1;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+    #status{position:sticky;top:0;z-index:2;padding:12px 14px;background:#272727;border-bottom:1px solid #444;color:#fff;font-weight:650}
+    #status[data-state="waiting"]{background:#5a4610;color:#fff1bd}
+    #status[data-state="success"]{background:#124d33;color:#d7ffe8}
+    #status[data-state="error"]{background:#6b2630;color:#ffe0e3}
+    #receiver{display:block;width:100%;height:calc(100dvh - 52px);min-height:calc(100vh - 52px);border:0;background:#0f0f0f}
+    #receiver[hidden]{display:none}
+  </style>
+</head>
+<body>
+  <div id="status" data-state="waiting" role="status" aria-live="polite">Page de transfert prête; vérification du paquet privé…</div>
+  <iframe id="receiver" title="Bibliothèque et récepteur privé des Shorts" referrerpolicy="no-referrer" hidden></iframe>
+  <script>
+  (()=>{
+    const root='/ma-videotheque/';
+    const status=document.getElementById('status');
+    const frame=document.getElementById('receiver');
+    const token=new URLSearchParams(location.hash.slice(1)).get('ys-v15')||'';
+    const valid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/i.test(token);
+    const setStatus=(state,text)=>{status.dataset.state=state;status.textContent=text};
+    if(!valid){setStatus('error','La page v15 est ouverte, mais le paquet privé n’est pas arrivé. Aucun import n’a été lancé.');return}
+    let sent=false;
+    const readyTimeout=setTimeout(()=>{if(!sent)setStatus('error','La page v15 est ouverte, mais le récepteur ne répond pas. Aucun import n’est confirmé.')},20000);
+    window.addEventListener('message',event=>{
+      if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+      if(event.data?.type==='ys-v14-ready'&&!sent){
+        sent=true;clearTimeout(readyTimeout);
+        frame.contentWindow.postMessage({type:'ys-v14-transfer',token},location.origin);
+        setStatus('waiting','Récepteur v14 prêt; paquet privé transmis. Vérification de l’écriture en cours…');
+        try{history.replaceState(null,'',location.pathname)}catch{}
+      }
+    });
+    frame.hidden=false;
+    frame.src=root+'shorts-import-v14.html';
+    const poll=setInterval(()=>{
+      try{
+        const text=frame.contentDocument?.querySelector('#playlistStatus')?.innerText||'';
+        if(/vidéo\(s\) reçue\(s\)/i.test(text)){
+          clearInterval(poll);setStatus('success',text);
+        }else if(/import privé interrompu|impossible d’enregistrer|erreur d’import/i.test(text)){
+          clearInterval(poll);setStatus('error',text);
+        }
+      }catch{}
+    },350);
+  })();
+  </script>
+</body>
+</html>
