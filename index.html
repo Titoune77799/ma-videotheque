@@ -462,9 +462,20 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
 .playlist-detail-videos-head span{color:#aaa;font-size:12px}
 .playlist-detail-page #bulkItems{margin:0;padding:0}
 .playlist-detail-page .bulk-items li.youtube-playlist-item{padding:14px 10px}
+.playlist-player-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:22px;align-items:start;margin-top:24px}
+.playlist-player{position:sticky;top:82px;min-width:0;padding:14px;border:1px solid #303030;border-radius:14px;background:#181818}
+.playlist-player-head{display:grid;gap:4px;margin-bottom:11px}.playlist-player-head h2{margin:0;font-size:19px}.playlist-player-current{color:#aaa;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.playlist-player-stage{display:grid;place-items:center;width:100%;min-height:200px;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#000}.playlist-player-stage p{max-width:420px;padding:18px;color:#aaa;text-align:center;font-size:13px;line-height:1.55}.playlist-player-stage iframe{display:block;width:100%;height:100%;min-height:200px;border:0}
+.playlist-player-youtube{display:inline-flex;margin-top:11px;color:#3ea6ff;font-size:13px;font-weight:600;text-decoration:none}.playlist-player-youtube:hover{text-decoration:underline}
+.playlist-player-layout .youtube-video-thumb,.playlist-player-layout .youtube-video-placeholder{width:clamp(96px,33%,148px)}
+.playlist-player-layout .youtube-video-link,.playlist-player-layout .playlist-video-link{border:0;background:transparent;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.playlist-player-layout .youtube-video-link:hover .youtube-video-title,.playlist-player-layout .playlist-video-link:hover span{text-decoration:underline}
+.playlist-player-layout .bulk-items li.is-playing{background:#232323;border-radius:8px}
+.playlist-detail-videos{margin-top:0}
 .playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:220px}
+@media(max-width:1100px){.playlist-player-layout{grid-template-columns:1fr}.playlist-player{position:static}.playlist-player-layout .youtube-video-thumb,.playlist-player-layout .youtube-video-placeholder{width:clamp(112px,24%,180px)}}
 @media(max-width:800px){.playlist-detail-page{padding:16px 0 48px}.playlist-detail-hero{grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:18px;padding:16px}.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:180px}}
-@media(max-width:560px){.playlist-detail-hero{grid-template-columns:1fr;gap:14px;padding:14px}.playlist-detail-art{width:min(100%,320px)}.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:112px}.playlist-detail-page .bulk-items li.youtube-playlist-item{padding:10px 2px}.playlist-detail-videos-head{align-items:flex-start;flex-direction:column;gap:2px}}
+@media(max-width:560px){.playlist-detail-hero{grid-template-columns:1fr;gap:14px;padding:14px}.playlist-detail-art{width:min(100%,320px)}.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:112px}.playlist-detail-page .bulk-items li.youtube-playlist-item{padding:10px 2px}.playlist-detail-videos-head{align-items:flex-start;flex-direction:column;gap:2px}.playlist-player{padding:10px}.playlist-player-stage{min-height:200px}}
 
 </style>
 </head>
@@ -558,7 +569,8 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
 </div><section class="bulk-detail playlist-detail-page" id="bulkDetail" hidden aria-labelledby="bulkDetailTitle">
     <button class="btn playlist-detail-back" id="playlistBackBtn" type="button">← Retour aux playlists</button>
     <div class="playlist-detail-hero"><div class="playlist-detail-art" id="bulkDetailArt" aria-hidden="true"></div><div class="playlist-detail-info"><p class="playlist-detail-kicker">Playlist</p><h1 id="bulkDetailTitle"></h1><div id="bulkDetailSummary" class="bulk-copy"></div><a id="bulkDetailYoutubeLink" class="playlist-detail-youtube" href="#" target="_blank" rel="noopener noreferrer">Ouvrir sur YouTube ↗</a></div></div>
-    <section class="playlist-detail-videos" aria-labelledby="playlistDetailVideosTitle"><div class="playlist-detail-videos-head"><h2 id="playlistDetailVideosTitle">Vidéos</h2><span>Dans l’ordre de la playlist</span></div><ol id="bulkItems" class="bulk-items"></ol><div id="bulkItemsEmpty" class="bulk-empty" hidden></div><div id="legacyPlaylistItems"></div><div class="bulk-pager" id="bulkPager" hidden><button class="btn" id="bulkPrevBtn" type="button">Page précédente</button><button class="btn" id="bulkNextBtn" type="button">Page suivante</button></div></section>
+    <div class="playlist-player-layout"><section class="playlist-player" aria-labelledby="bulkPlayerHeading"><div class="playlist-player-head"><h2 id="bulkPlayerHeading">Lecteur vidéo</h2><span class="playlist-player-current" id="bulkPlayerTitle" aria-live="polite">Aucune vidéo sélectionnée</span></div><div class="playlist-player-stage" id="bulkPlayerStage" role="region" aria-label="Lecteur vidéo intégré" aria-live="polite"><p>Sélectionne une vidéo dans la liste pour la charger ici. La lecture ne démarre pas automatiquement.</p></div><a id="bulkPlayerYoutubeLink" class="playlist-player-youtube" href="#" target="_blank" rel="noopener noreferrer" hidden>Ouvrir cette vidéo sur YouTube ↗</a></section>
+    <section class="playlist-detail-videos" aria-labelledby="playlistDetailVideosTitle"><div class="playlist-detail-videos-head"><h2 id="playlistDetailVideosTitle">Vidéos</h2><span>Dans l’ordre de la playlist</span></div><ol id="bulkItems" class="bulk-items"></ol><div id="bulkItemsEmpty" class="bulk-empty" hidden></div><div id="legacyPlaylistItems"></div><div class="bulk-pager" id="bulkPager" hidden><button class="btn" id="bulkPrevBtn" type="button">Page précédente</button><button class="btn" id="bulkNextBtn" type="button">Page suivante</button></div></section></div>
   </section></main></div><div class="toast" id="toast" role="status"></div>
 <script src="./fflate.min.js"></script>
 <script src="./ys-import-core.js"></script>
@@ -1424,6 +1436,16 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
 </script>
 <script>
 (()=>{const create=document.getElementById('headerCreateBtn');create?.addEventListener('click',()=>document.getElementById('addTitle')?.scrollIntoView({behavior:'smooth',block:'start'}));document.querySelectorAll('a[href="#saved-playlist-shorts"]').forEach(link=>link.addEventListener('click',()=>setTimeout(()=>document.querySelector('#saved-playlist-shorts [data-bulk-view]')?.click(),0)));document.querySelectorAll('.nav-home-group .sidebar-link[href^="#"]').forEach(link=>link.addEventListener('click',()=>{document.querySelectorAll('.nav-home-group .sidebar-link[aria-current="page"]').forEach(active=>active.removeAttribute('aria-current'));link.setAttribute('aria-current','page')}));const bulkGrid=document.getElementById('bulkPlaylistGrid');bulkGrid?.addEventListener('click',event=>{if(event.target.closest('a,button'))return;const card=event.target.closest('.youtube-playlist-card');card?.querySelector('.bulk-playlist-title')?.click()})})();
+</script>
+<script>
+(()=>{
+  const detail=document.getElementById('bulkDetail'),stage=document.getElementById('bulkPlayerStage'),title=document.getElementById('bulkPlayerTitle'),youtubeLink=document.getElementById('bulkPlayerYoutubeLink');
+  if(!detail||!stage||!title||!youtubeLink)return;
+  function clearPlayer(){stage.replaceChildren();const message=document.createElement('p');message.textContent='Sélectionne une vidéo dans la liste pour la charger ici. La lecture ne démarre pas automatiquement.';stage.append(message);title.textContent='Aucune vidéo sélectionnée';youtubeLink.hidden=true;youtubeLink.removeAttribute('href');detail.querySelectorAll('.is-playing').forEach(row=>row.classList.remove('is-playing'))}
+  function loadVideo(link){let videoId='';try{videoId=new URL(link.href,location.href).searchParams.get('v')||''}catch{}if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return false;const videoTitle=link.querySelector('.youtube-video-title')?.textContent?.trim()||link.textContent.trim()||'Vidéo YouTube';const iframe=document.createElement('iframe');iframe.id='bulkPlayerFrame';iframe.title=`${videoTitle} — lecteur YouTube`;iframe.src=`https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${new URLSearchParams({autoplay:'0',controls:'1',rel:'0',playsinline:'1'}).toString()}`;iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allowFullscreen=true;iframe.loading='eager';stage.replaceChildren(iframe);title.textContent=videoTitle;youtubeLink.href=`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;youtubeLink.hidden=false;detail.querySelectorAll('.is-playing').forEach(row=>row.classList.remove('is-playing'));link.closest('li')?.classList.add('is-playing');stage.scrollIntoView({behavior:'smooth',block:'center'});return true}
+  document.addEventListener('click',event=>{const link=event.target.closest('#bulkDetail .youtube-video-link, #bulkDetail .playlist-video-link');if(link){event.preventDefault();loadVideo(link);return}if(event.target.closest('#playlistBackBtn, [data-bulk-view]'))clearPlayer()});
+  window.addEventListener('popstate',clearPlayer);
+})();
 </script>
 </body>
 </html>

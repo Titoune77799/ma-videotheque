@@ -50,6 +50,17 @@ with sync_playwright() as p:
     assert page.locator('#libraryHomeView').is_hidden()
     assert page.locator('#bulkDetail').is_visible()
     assert 'openPlaylist=PLone' in page.url
+    assert page.locator('#bulkPlayerFrame').count() == 0, 'Opening a playlist must not autoplay or load a video'
+    assert page.locator('#bulkPlayerStage').get_by_text('La lecture ne démarre pas automatiquement').is_visible()
+    first_video = page.locator('#bulkItems li').first
+    assert 'v=bulkvideo00' in first_video.locator('a.youtube-video-link').get_attribute('href')
+    first_video.locator('a.youtube-video-link').click()
+    page.wait_for_function("document.querySelector('#bulkPlayerFrame')?.src.includes('/embed/bulkvideo00')")
+    player_src = page.locator('#bulkPlayerFrame').get_attribute('src')
+    assert 'autoplay=0' in player_src, player_src
+    assert 'controls=1' in player_src, player_src
+    assert page.locator('#bulkPlayerYoutubeLink').is_visible()
+    assert 'v=bulkvideo00' in page.locator('#bulkPlayerYoutubeLink').get_attribute('href')
     mobile_row = page.locator('#bulkItems li').first.evaluate('''li => {
       const link=li.querySelector('.youtube-video-link'),thumb=li.querySelector('.youtube-video-thumb'),title=li.querySelector('.youtube-video-title'),meta=li.querySelector('.bulk-item-meta');
       const image=thumb.getBoundingClientRect(),heading=title.getBoundingClientRect(),details=meta.getBoundingClientRect();
@@ -74,6 +85,9 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Musique' && document.querySelector('#legacyPlaylistItems li')?.textContent.includes('Première chanson')")
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[0].startswith('Première chanson')
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[1].startswith('Deuxième chanson')
+    page.locator('#legacyPlaylistItems li').first.locator('a.playlist-video-link').click()
+    page.wait_for_function("document.querySelector('#bulkPlayerFrame')?.src.includes('/embed/musicvideo1')")
+    assert page.locator('#bulkPlayerYoutubeLink').is_visible()
     page.locator('#playlistBackBtn').click()
     page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     page.locator('[data-bulk-playlist-id=YS] button[data-bulk-view]').first.click()
