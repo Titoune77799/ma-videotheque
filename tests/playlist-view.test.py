@@ -33,7 +33,7 @@ with sync_playwright() as p:
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLone',JSON.stringify([{id:'oldvideo001',title:'Ancienne vidéo',position:4}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:PLtwo',JSON.stringify([{id:'musicvideo2',title:'Deuxième chanson',position:1},{id:'musicvideo1',title:'Première chanson',position:0}]));
       localStorage.setItem('ma-videotheque-playlist-videos-v1:YS',JSON.stringify([{id:'shortvideo1',title:'Short historique',position:0}]));
-      localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify([{id:'watchvideo1',title:'À voir demain',position:0}]));
+      localStorage.setItem('ma-videotheque-playlist-videos-v1:WL',JSON.stringify([{id:'watchvideo1',title:'À voir demain',position:0},{id:'watchvideo3',title:'Je teste l’application qui rémunère pour regarder des vidéos YouTube.',position:2}]));
       await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readwrite');tx.objectStore('playlists').put({playlistId:'PLone',title:'Voyages',status:'complete',nextPageToken:''});for(let i=0;i<38;i++)tx.objectStore('items').put({playlistId:'PLone',itemKey:'item'+i,title:i===0?'Vidéo 0 — opinion: Part 2/2, un titre long à lire sur mobile':'Vidéo '+i,videoId:'bulkvideo'+String(i).padStart(2,'0'),position:i,sortPosition:i});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};r.onerror=()=>reject(r.error)});
     }''')
     before = page.evaluate('''async()=>({local:{...localStorage}, bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})})''')
@@ -42,10 +42,24 @@ with sync_playwright() as p:
     assert page.locator('#playlistCount').inner_text() == '3 playlists'
     assert page.locator('#playlistGrid .playlist-card').count() == 1
     assert page.locator('#playlistGrid').get_by_text('À voir demain').count() == 1
+    wl_card = page.locator('#watchLaterPlaylist')
+    wl_titles = wl_card.locator('.playlist-video-title')
+    assert wl_titles.all_text_contents() == ['À voir demain','Je teste l’application qui rémunère pour regarder des vidéos YouTube.']
+    assert wl_card.locator('.playlist-video-meta').all_text_contents() == ['1','3']
+    wl_mobile_layout = wl_card.evaluate('''card => {
+      const title=card.querySelectorAll('.playlist-video-title')[1],grid=card.parentElement;
+      const cardBox=card.getBoundingClientRect(),gridBox=grid.getBoundingClientRect(),titleBox=title.getBoundingClientRect();
+      return {cardWidth:cardBox.width,gridWidth:gridBox.width,titleWidth:titleBox.width,fontSize:getComputedStyle(title).fontSize,lineClamp:getComputedStyle(title).webkitLineClamp};
+    }''')
+    assert wl_mobile_layout['cardWidth'] > wl_mobile_layout['gridWidth'] * .9, wl_mobile_layout
+    assert wl_mobile_layout['titleWidth'] > 150, wl_mobile_layout
+    assert wl_mobile_layout['fontSize'] == '14px' and wl_mobile_layout['lineClamp'] == '2', wl_mobile_layout
     assert page.locator('#watchLaterPlaylist a[target]').count() == 0
     assert page.locator('#watchLaterPlaylist a[href*="youtube.com"]').count() == 0
     page.locator('#watchLaterPlaylist .playlist-cover').click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='À regarder plus tard' && document.querySelector('#legacyPlaylistItems a.playlist-video-link')?.dataset.videoId==='watchvideo1'")
+    assert page.locator('#legacyPlaylistItems .playlist-video-title').all_text_contents() == ['À voir demain','Je teste l’application qui rémunère pour regarder des vidéos YouTube.']
+    assert page.locator('#legacyPlaylistItems .playlist-video-meta').all_text_contents() == ['1','3']
     assert page.locator('#bulkDetailArt').evaluate("node => getComputedStyle(node).display!=='none' && node.getBoundingClientRect().width>0")
     wl_video = page.locator('#legacyPlaylistItems a.playlist-video-link').first
     wl_title = wl_video.locator('.playlist-video-title')
