@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script>window.__v14TransferBootstrap=/^\/ma-videotheque\/(?:shorts-import-v14(?:-r[0-9]+)?-|ys-direct-v14\/)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.[A-Za-z0-9_-]{43}(?:\.html)?$/i.test(location.pathname)</script>
 <script>(()=>{const match=location.pathname.match(/^\/ma-videotheque\/(?:shorts-import-v14(?:-r[0-9]+)?-|ys-direct-v14\/)([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})(?:\.html)?$/i);if(!match)return;const token=match[1]+'.'+match[2];document.open();document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Import privé des Shorts</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0f0f0f}iframe{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;background:#0f0f0f}</style></head><body><iframe id="shorts-import-v14-receiver" title="Import privé des Shorts" referrerpolicy="no-referrer"></iframe></body></html>');document.close();const frame=document.getElementById('shorts-import-v14-receiver');let sent=false;window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==frame.contentWindow)return;if(event.data?.type==='ys-v14-ready'&&!sent){sent=true;frame.contentWindow.postMessage({type:'ys-v14-transfer',token},location.origin);try{history.replaceState(null,'','/ma-videotheque/')}catch{}}});frame.src='/ma-videotheque/shorts-import-v14.html'})();</script>
-<title>Ma vidéothèque — Watchlist</title>
+<title>Ma vidéothèque — Bibliothèque vidéo</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1020;--panel:#121a2e;--panel2:#18233a;--ink:#f2f5ff;--muted:#a4aec5;--line:#293653;--mint:#7cf0c2;--blue:#8ea7ff;--pink:#ff8bba;--yellow:#f4cf70}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#202a4a 0,transparent 38%),var(--bg);color:var(--ink);font:16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}button,input,select{font:inherit}button{cursor:pointer}.wrap{max-width:1120px;margin:auto;padding:38px 22px 72px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:32px}.brand{display:flex;align-items:center;gap:13px}.brand-icon{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,#8ea7ff,#7cf0c2);display:grid;place-items:center;color:#0b1020;font-size:23px;font-weight:900;box-shadow:0 10px 30px #7cf0c222}.eyebrow{text-transform:uppercase;letter-spacing:.15em;font-size:11px;color:var(--mint);font-weight:750}.brand h1{font-size:20px;line-height:1.1;margin:3px 0 0}.top-actions{display:flex;gap:9px;flex-wrap:wrap}.btn{border:1px solid var(--line);background:#121a2e;color:var(--ink);padding:10px 14px;border-radius:12px;font-weight:650}.btn:hover{border-color:#7384b2;background:#19243c}.btn.primary{background:var(--mint);border-color:var(--mint);color:#10162a}.hero{display:grid;grid-template-columns:1fr auto;align-items:end;gap:18px;margin-bottom:24px}.hero h2{font-size:clamp(28px,4.8vw,42px);line-height:1.08;letter-spacing:-.04em;margin:0 0 9px}.hero p{margin:0;color:var(--muted);max-width:670px}.counter{border:1px solid var(--line);border-radius:16px;background:#121a2e;padding:13px 17px;min-width:122px}.counter strong{font-size:26px;display:block}.counter span{font-size:12px;color:var(--muted)}.notice{display:flex;gap:10px;align-items:flex-start;background:#1b2032;border:1px solid #49402a;border-radius:14px;padding:12px 15px;color:#e5dcbf;font-size:13px;margin:20px 0 24px}.notice b{color:var(--yellow)}.add-card,.library{background:linear-gradient(145deg,#151e33,#11182a);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 18px 40px #00000018}.add-card{margin-bottom:24px}.card-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}.card-title h3{margin:0;font-size:17px}.card-title span{color:var(--muted);font-size:12px}.form{display:grid;grid-template-columns:minmax(180px,1fr) 180px 170px auto;gap:10px}.field{width:100%;border:1px solid var(--line);border-radius:12px;background:#0e1526;color:var(--ink);padding:12px 13px;outline:none}.field:focus{border-color:var(--mint);box-shadow:0 0 0 3px #7cf0c222}.field::placeholder{color:#77839f}.form button{white-space:nowrap}.filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:20px 0}.tab{border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);padding:8px 13px;font-size:13px}.tab.active{background:#203149;color:var(--mint);border-color:#426c69}.search{margin-left:auto;width:min(260px,100%)}.video-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.video{border:1px solid var(--line);border-radius:16px;background:#0f1729;overflow:hidden;display:flex;flex-direction:column;min-width:0;transition:transform .16s,border-color .16s}.video:hover{transform:translateY(-2px);border-color:#516385}.thumb{height:145px;background:linear-gradient(140deg,#263957,#18233a);display:grid;place-items:center;position:relative;overflow:hidden}.thumb img{width:100%;height:100%;object-fit:cover}.play{position:absolute;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#0b1020cc;border:1px solid #ffffff55;color:white;font-size:17px;padding-left:2px}.badge{position:absolute;left:10px;top:10px;border-radius:999px;padding:4px 9px;background:#0b1020dd;font-weight:700;font-size:10px;letter-spacing:.04em}.badge.youtube{color:#ff9b9b}.badge.tiktok{color:#91f4e8}.video-body{padding:13px;display:flex;flex:1;flex-direction:column}.video-title{font-size:15px;font-weight:700;line-height:1.35;display:block;overflow-wrap:anywhere;word-break:break-word;margin-bottom:5px}.video-url{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.video-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:13px}.date{font-size:11px;color:#8792ab}.video-actions{display:flex;gap:7px}.icon-btn{width:32px;height:32px;border-radius:10px;border:1px solid var(--line);background:#172139;color:var(--ink);display:grid;place-items:center}.icon-btn:hover{border-color:var(--mint);color:var(--mint)}.empty{padding:48px 16px;text-align:center;color:var(--muted);border:1px dashed #394763;border-radius:15px}.empty .emoji{font-size:32px;margin-bottom:10px}.empty b{color:var(--ink);display:block;margin-bottom:4px}.status{font-size:12px;color:var(--muted);min-height:18px;margin-top:12px}.file-input{display:none}.footer-note{font-size:12px;color:var(--muted);margin-top:18px;text-align:center}.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:10px 15px;border-radius:12px;background:var(--mint);color:#10162a;font-size:13px;font-weight:750;box-shadow:0 12px 30px #0008;opacity:0;pointer-events:none;transition:opacity .2s}.toast.show{opacity:1}
@@ -188,29 +188,312 @@ body{background:#0f0f0f;color:#f1f1f1}
 @media(max-width:800px){.bulk-item-meta{margin-left:158px}}
 @media(max-width:540px){.bulk-items li.youtube-playlist-item{padding:8px 2px}.youtube-video-link{gap:9px}.bulk-item-meta{margin-left:121px}.youtube-video-placeholder{margin-right:9px}}
 
+
+/* YouTube-style polish: responsive shell and navigation; no storage or sync behavior changed. */
+:root{--yt-bg:#0f0f0f;--yt-surface:#181818;--yt-surface-hover:#272727;--yt-outline:#303030;--yt-text:#f1f1f1;--yt-subtle:#aaa;--yt-red:#ff0033;--yt-blue:#3ea6ff}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
+.app-header{height:64px;background:rgba(15,15,15,.97);border:0;box-shadow:0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+.app-header-inner{height:64px;min-height:64px;max-width:none;padding:0 clamp(14px,2.3vw,34px);grid-template-columns:minmax(235px,1fr) minmax(240px,min(46vw,700px)) minmax(150px,1fr);gap:24px}
+.app-header .brand{gap:12px;overflow:hidden}
+.menu-toggle{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:#f1f1f1}
+.menu-toggle:hover{background:#272727}
+.menu-toggle svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.app-header .brand-icon{width:37px;height:26px;border-radius:8px;background:var(--yt-red);font-size:16px;line-height:1}
+.app-header .brand h1{font-size:17px;letter-spacing:-.035em}
+.app-header .brand .eyebrow{font-size:9px;color:#aaa}
+.app-search{height:42px;max-width:700px;border:1px solid #303030;border-radius:24px;background:#121212;transition:border-color .16s,box-shadow .16s}
+.app-search:focus-within{border-color:#3ea6ff;box-shadow:0 0 0 1px #3ea6ff44}
+.app-search-icon{display:grid;place-items:center;width:44px;height:40px;flex:0 0 44px;border-right:1px solid #303030;color:#aaa;font-size:22px}
+.app-search .search{height:40px;padding:0 15px;font-size:16px;color:#f1f1f1}
+.app-search .search::placeholder{color:#888}
+.app-header .top-actions{gap:8px}
+.app-header .top-actions .btn{min-height:38px;padding:8px 14px;border-radius:20px;background:transparent;border-color:transparent;font-size:13px}
+.app-header .top-actions .btn:hover{background:#272727;border-color:#272727}
+.app-shell{grid-template-columns:232px minmax(0,1fr);max-width:none;min-height:calc(100vh - 64px)}
+.sidebar{top:64px;width:232px;height:calc(100vh - 64px);padding:14px 12px 24px;background:var(--yt-bg);scrollbar-width:thin;scrollbar-color:#555 transparent}
+.sidebar nav{gap:3px}
+.sidebar-link{min-height:42px;padding:9px 13px;gap:19px;border-radius:10px;font-size:14px;font-weight:450;transition:background .14s}
+.sidebar-link:first-child{background:#272727;font-weight:650}
+.sidebar-link:hover{background:#272727}
+.nav-icon{font-size:20px}
+.sidebar-divider{margin:12px 7px;background:#303030}
+.wrap{width:100%;max-width:1680px;padding:24px clamp(18px,2.6vw,42px) 72px}
+.hero{position:relative;overflow:hidden;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;margin:0 0 17px;padding:22px 24px;border:1px solid #272727;border-radius:18px;background:linear-gradient(110deg,#1a1a1a 0%,#151515 62%,#111 100%)}
+.hero:after{content:"";position:absolute;right:12%;top:-70px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#ff00331c 0,transparent 70%);pointer-events:none}
+.hero h2{font-size:clamp(24px,2.4vw,34px);line-height:1.18;letter-spacing:-.04em;margin:0 0 7px}
+.hero p{font-size:14px;line-height:1.55;color:#aaa}
+.hero .counter{position:relative;z-index:1;min-width:140px;padding:11px 16px;border:1px solid #3b2429;border-radius:12px;background:#211719}
+.hero .counter strong{font-size:25px;line-height:1.2;color:#fff}
+.hero .counter span{font-size:12px;color:#c8aeb2}
+.library-shortcuts{position:relative;display:flex;gap:10px;overflow-x:auto;padding:4px 0 15px;margin:0 0 12px;scrollbar-width:none}
+.library-shortcuts::-webkit-scrollbar{display:none}
+.library-shortcuts a{flex:0 0 auto;padding:8px 14px;border:1px solid transparent;border-radius:9px;background:#272727;color:#f1f1f1;text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap;transition:background .14s,border-color .14s}
+.library-shortcuts a:first-child{background:#f1f1f1;color:#0f0f0f}
+.library-shortcuts a:hover{background:#3f3f3f;border-color:#555;color:#fff}
+.library-shortcuts a:first-child:hover{background:#fff;color:#0f0f0f}
+.library{padding:18px 0 26px;border:0;border-radius:0;background:transparent}
+.library>.card-title{margin-bottom:7px}
+.card-title h3{font-size:21px;font-weight:700;letter-spacing:-.025em}
+.card-title>span{color:#aaa}
+.library>.oauth-copy{max-width:1120px;line-height:1.6}
+.filters{gap:8px;margin:15px 0 18px;padding-bottom:2px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:8px 13px;border-radius:8px;background:#272727;border:1px solid transparent;color:#f1f1f1;font-size:13px;font-weight:550;white-space:nowrap}
+.tab:hover{background:#3f3f3f}
+.tab.active{background:#f1f1f1;color:#111;border-color:#f1f1f1;font-weight:700}
+.video-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 17px}
+.thumb{border-radius:14px;background:#202020}
+.thumb img{border-radius:14px;transition:filter .18s,transform .25s}
+.video:hover .thumb img{filter:brightness(.91);transform:scale(1.015)}
+.video-title{font-size:14px;font-weight:600;line-height:1.45;letter-spacing:0}
+.video-meta{gap:8px}
+.date{font-size:12px;color:#aaa}
+.icon-btn{color:#f1f1f1}
+.video-category-control{padding-top:3px}
+.category-tools{border-color:#303030;border-radius:12px;background:#181818}
+.category-tab{border-radius:8px;background:#272727;border-color:#3f3f3f}
+.category-tab.active{background:#f1f1f1;color:#111;border-color:#f1f1f1}
+.notice{border-radius:12px;background:#181818;border-color:#3f3f3f;line-height:1.55}
+#snapshotNotice{padding:10px 13px;font-size:12px}
+.add-card,.oauth-card{padding:20px;border:1px solid #303030;border-radius:16px;background:#181818}
+.add-card .card-title,.oauth-card .card-title{margin-bottom:12px}
+.field{min-height:44px;border-radius:9px;background:#121212;border-color:#3f3f3f}
+.btn{min-height:38px;border-color:#3f3f3f;border-radius:20px;background:#272727;color:#f1f1f1;font-size:13px;transition:background .14s,border-color .14s,transform .14s}
+.btn:hover{background:#3f3f3f;border-color:#555}
+.btn.primary{background:#ff0033;border-color:#ff0033;color:#fff}
+.btn.primary:hover{background:#d9002b;border-color:#d9002b}
+.oauth-danger{border-color:#6b343b;color:#ffb4ab}
+.playlist-library,.bulk-library{padding:26px 0 30px;margin:18px 0;border:0;border-top:1px solid #303030;border-radius:0;background:transparent}
+.playlist-library .card-title,.bulk-library .card-title{align-items:center;border:0;padding:0 0 8px}
+.playlist-grid,.bulk-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 17px}
+.playlist-card,.bulk-card{min-width:0;gap:8px}
+.playlist-cover,.bulk-cover{border-radius:13px;background:#202020;transition:filter .16s,transform .18s}
+.playlist-cover:hover,.bulk-cover:hover{filter:brightness(1.12);transform:translateY(-2px)}
+.playlist-cover-overlay,.bulk-cover-overlay{padding:24px 12px 10px;background:linear-gradient(transparent,#000d)}
+.playlist-card h4,.bulk-card h4{font-size:14px;font-weight:600;line-height:1.4}
+.playlist-card p,.bulk-card p{font-size:12px;line-height:1.5}
+.playlist-actions .btn,.bulk-card-actions .btn{min-height:34px;border-radius:18px}
+.playlist-videos{border-color:#303030}
+.playlist-video-item:hover{background:#1d1d1d}
+.playlist-empty,.bulk-empty,.empty{border-color:#3f3f3f;border-radius:12px;background:#181818;color:#aaa}
+.bulk-detail{border-color:#303030;border-radius:14px;background:#161616}
+.bulk-items li.youtube-playlist-item{border-color:#303030}
+.bulk-card .bulk-ok{color:#aaa}
+#bulkLibraryTitle,#youtubeImportTitle,#addTitle,#libraryTitle,#playlistLibraryTitle,#watchLaterTitle,#watchLaterExportBtn,#saved-playlist-shorts{scroll-margin-top:82px}
+.footer-note{max-width:1100px;margin:28px auto 0;padding-top:18px;border-top:1px solid #303030;color:#888;line-height:1.65}
+:focus-visible{outline:2px solid #3ea6ff!important;outline-offset:2px}
+.app-shell.nav-collapsed{grid-template-columns:76px minmax(0,1fr)}
+.app-shell.nav-collapsed .sidebar{width:76px;padding-inline:8px}
+.app-shell.nav-collapsed .sidebar-link{justify-content:center;padding:11px 6px}
+.app-shell.nav-collapsed .sidebar-link span:not(.nav-icon){display:none}
+.app-shell.nav-collapsed .sidebar-divider{margin-inline:5px}
+@media(max-width:1100px){
+  .app-header-inner{grid-template-columns:minmax(215px,1fr) minmax(200px,1.5fr) minmax(145px,1fr);gap:16px}
+  .video-grid,.playlist-grid,.bulk-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:800px){
+  html{scroll-padding-top:164px}
+  .app-header{height:104px}
+  .app-header-inner{height:104px;min-height:104px;padding:7px 14px;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+  .app-header .brand{grid-column:1;grid-row:1;gap:9px}
+  .app-header .brand h1{font-size:15px}
+  .app-header .brand .eyebrow{display:none}
+  .app-header .brand-icon{width:33px;height:23px;font-size:14px}
+  .menu-toggle{width:34px;height:34px;flex-basis:34px}
+  .app-header .top-actions{grid-column:2;grid-row:1;gap:4px}
+  .app-header .top-actions .btn{min-height:34px;padding:6px 10px;font-size:11px}
+  .app-search{grid-column:1/-1;grid-row:2;width:100%;max-width:none;height:40px}
+  .app-search .search{height:38px;padding:0 11px;font-size:14px}
+  .app-search-icon{height:38px;width:39px;flex-basis:39px}
+  .app-shell{display:block;min-height:calc(100vh - 104px)}
+  .sidebar{position:sticky;top:104px;z-index:80;width:100%;height:auto;padding:6px 8px;background:#0f0f0f;border-bottom:1px solid #272727;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .sidebar::-webkit-scrollbar{display:none}
+  .sidebar nav{flex-direction:row;align-items:center;width:max-content;gap:3px}
+  .sidebar-link{flex:0 0 auto;min-width:72px;min-height:48px;flex-direction:column;justify-content:center;gap:4px;padding:5px 9px;font-size:10px;text-align:center}
+  .sidebar-link:first-child{background:transparent}
+  .sidebar-link:hover{background:#272727}
+  .nav-icon{font-size:18px}
+  .sidebar-divider{width:1px;height:29px;flex:0 0 1px;margin:0 4px}
+  .app-shell.nav-collapsed .sidebar{display:none}
+  .app-shell.nav-collapsed{display:block}
+  .wrap{max-width:none;padding:16px 16px 48px}
+  .hero{padding:18px;gap:12px}
+  .hero h2{font-size:23px}
+  .hero p{font-size:12px}
+  .hero .counter{min-width:100px;padding:9px 11px}
+  .hero .counter strong{font-size:20px}
+  .library-shortcuts{margin-top:2px}
+  .video-grid,.playlist-grid,.bulk-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}
+  .playlist-grid{gap:22px 12px}
+  .playlist-library,.bulk-library{padding:20px 0}
+  .add-card,.oauth-card{padding:16px}
+  #bulkLibraryTitle,#youtubeImportTitle,#addTitle,#libraryTitle,#playlistLibraryTitle,#watchLaterTitle,#watchLaterExportBtn,#saved-playlist-shorts{scroll-margin-top:164px}
+}
+@media(max-width:420px){
+  .app-header-inner{padding-inline:10px}
+  .app-header .top-actions .btn{padding:5px 8px;font-size:10px}
+  .app-header .brand h1{font-size:14px}
+  .menu-toggle{width:30px;height:30px;flex-basis:30px}
+  .wrap{padding-inline:12px}
+  .hero{grid-template-columns:minmax(0,1fr) auto;padding:15px;gap:8px}
+  .hero h2{font-size:20px}
+  .hero .counter{min-width:88px;padding:7px 8px}
+  .hero .counter span{font-size:10px}
+  .video-grid,.playlist-grid,.bulk-grid{gap:18px 9px}
+  .thumb,.thumb img{border-radius:9px}
+  .video-title{font-size:13px}
+  .playlist-actions .btn,.bulk-card-actions .btn{font-size:10px;padding:5px 8px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* Full YouTube-style navigation and header controls across desktop and mobile. */
+.app-header-inner{grid-template-columns:minmax(235px,1fr) minmax(220px,min(44vw,680px)) auto;gap:22px}
+.app-header .top-actions{min-width:0;gap:5px;white-space:nowrap}
+.app-header .top-actions .btn{min-height:38px;padding:8px 10px;font-size:12px}
+.header-create{display:inline-flex;align-items:center;gap:5px;background:#272727!important;border-color:#3f3f3f!important}
+.header-create:hover{background:#3f3f3f!important}
+.yt-header-icon,.yt-account{height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border:1px solid transparent;border-radius:20px;color:#f1f1f1;text-decoration:none;font-size:12px;font-weight:600}
+.yt-header-icon:hover{background:#272727}
+.yt-header-icon svg,.yt-account svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.yt-account{border-color:#3ea6ff;color:#3ea6ff}
+.yt-account:hover{background:#263746}
+.nav-home-group,.nav-extra{display:flex;flex-direction:column;gap:3px}
+.nav-group-title{padding:13px 14px 6px;font-size:14px;font-weight:700;color:#f1f1f1}
+.nav-home-group .sidebar-link[aria-current="page"]{background:#272727;font-weight:700}
+.nav-extra .sidebar-link{font-size:13px;min-height:40px}
+.nav-extra .nav-icon.youtube-red{color:#ff0033}
+.app-shell.nav-collapsed .nav-group-title{display:none}
+.app-shell.nav-collapsed .nav-home-group,.app-shell.nav-collapsed .nav-extra{align-items:center}
+.app-shell.nav-collapsed .sidebar-link{width:52px;min-height:54px;flex-direction:column;gap:5px;font-size:0}
+.app-shell.nav-collapsed .sidebar-link .nav-icon{font-size:20px}
+.library-shortcuts a:not(:first-child){background:#272727;color:#f1f1f1}
+@media(max-width:1100px){
+  .app-header-inner{grid-template-columns:minmax(210px,1fr) minmax(190px,1.4fr) auto;gap:14px}
+  .app-header .top-actions{gap:3px}
+  .app-header .top-actions .btn{padding:7px 8px;font-size:11px}
+  .yt-header-icon,.yt-account{padding-inline:7px}
+  .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .form input:first-child{grid-column:1/-1}
+  .form button{grid-column:1/-1;justify-self:start}
+}
+@media(min-width:801px) and (max-width:1100px){
+  .app-shell{grid-template-columns:76px minmax(0,1fr)}
+  .sidebar{width:76px;padding:14px 8px 24px}
+  .sidebar-link{width:52px;min-height:54px;flex-direction:column;justify-content:center;gap:5px;padding:8px 4px;font-size:0}
+  .sidebar-link .nav-icon{font-size:20px}
+  .nav-group-title{display:none}
+  .nav-home-group,.nav-extra{align-items:center}
+  .sidebar-divider{width:52px}
+}
+@media(max-width:800px){
+  .app-header-inner{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+  .app-header .top-actions{grid-column:2;grid-row:1;gap:3px}
+  .app-header .top-actions .btn{width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;justify-content:center;font-size:0}
+  .app-header .top-actions .button-copy{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .header-create:before{content:"＋";font-size:20px;font-weight:500;line-height:1}
+  .header-export:before{content:"⇧";font-size:18px;line-height:1}
+  .header-import:before{content:"⇩";font-size:18px;line-height:1}
+  .yt-notifications{display:none}
+  .yt-account{width:32px;min-width:32px;height:32px;padding:0;border-radius:50%}
+  .yt-account svg{width:20px;height:20px}
+  .yt-account .button-copy{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .sidebar nav{display:block;width:100%}
+  .nav-home-group{flex-direction:row;align-items:stretch;justify-content:space-around;width:100%;gap:2px}
+  .nav-home-group .sidebar-link{flex:1;min-width:0;max-width:120px;min-height:50px}
+  .nav-extra,.sidebar-divider.nav-extra,.nav-group-title.nav-extra{display:none!important}
+  .sidebar{height:62px;padding:5px 4px}
+  .sidebar-link{font-size:10px}
+  .sidebar .nav-icon{font-size:18px}
+  .sidebar-link.mobile-you{display:flex}
+}
+
+/* Keep the saved-video feed front and center; advanced guidance/tools stay one tap away. */
+.nav-extra .sidebar-link:first-child{background:transparent;font-weight:450}
+.hero{grid-template-columns:minmax(0,1fr) auto;gap:12px;margin:0 0 8px;padding:8px 0 6px;border:0;border-radius:0;background:transparent;overflow:visible}
+.hero:after{display:none}
+.hero h2{font-size:21px;line-height:1.2;letter-spacing:-.025em;margin:0}
+.hero p{margin:2px 0 0;font-size:12px;color:#999;line-height:1.35}
+.hero .counter{min-width:0;padding:0 0 0 14px;border:0;border-left:1px solid #303030;border-radius:0;background:transparent}
+.hero .counter strong{font-size:20px}
+.hero .counter span{font-size:11px}
+.library-shortcuts{padding-bottom:10px;margin-bottom:8px}
+.wrap>.notice{padding:8px 11px;margin:9px 0 15px;font-size:11px}
+.library{padding-top:8px}
+.yt-help{margin:0 0 10px;color:#aaa;font-size:12px}
+.yt-help summary,.yt-details summary{width:max-content;max-width:100%;cursor:pointer;color:#aaa;font-weight:550;list-style:none}
+.yt-help summary::-webkit-details-marker,.yt-details summary::-webkit-details-marker{display:none}
+.yt-help summary:before,.yt-details summary:before{content:"▸";display:inline-block;margin-right:7px;color:#aaa;transition:transform .14s}
+.yt-help[open] summary:before,.yt-details[open] summary:before{transform:rotate(90deg)}
+.yt-help[open]{padding:9px 12px;border:1px solid #303030;border-radius:10px;background:#181818}
+.yt-help .oauth-copy{margin:8px 0 2px}
+.yt-details{margin:4px 0 14px;padding:9px 12px;border:1px solid #303030;border-radius:10px;background:#181818}
+.yt-details[open]{padding-bottom:12px}
+.yt-details>section{margin-top:10px}
+@media(max-width:800px){
+  .hero{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:7px 0 5px}
+  .hero h2{font-size:18px}
+  .hero p{font-size:11px}
+  .hero .counter{padding-left:9px}
+  .hero .counter strong{font-size:17px}
+  .hero .counter span{font-size:10px}
+}
+
+.brand-link{display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none}
+.brand-name{min-width:0}
+.brand-link:hover .brand-name h1{text-decoration:underline;text-decoration-color:#777;text-underline-offset:4px}
 </style>
 </head>
 <body>
 <header class="app-header"><div class="app-header-inner">
-  <div class="brand"><div class="brand-icon" aria-hidden="true">▶</div><div><div class="eyebrow">Ta collection vidéo</div><h1>Ma vidéothèque</h1></div></div>
+  <div class="brand"><button class="menu-toggle" id="navToggle" type="button" aria-label="Réduire le menu" aria-expanded="true" aria-controls="mainSidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><a class="brand-link" href="#homeStart"><div class="brand-icon" aria-hidden="true">▶</div><div class="brand-name"><div class="eyebrow">Ma vidéothèque</div><h1>YouTube</h1></div></a></div>
   <label class="app-search" for="searchInput"><span class="app-search-icon" aria-hidden="true">⌕</span><input class="field search" id="searchInput" type="search" placeholder="Rechercher dans mes vidéos « J’aime »…" aria-label="Rechercher dans les vidéos aimées"></label>
-  <div class="top-actions"><button class="btn" id="exportBtn" type="button">Exporter</button><button class="btn" id="importBtn" type="button">Importer</button><input class="file-input" id="fileInput" type="file" accept=".json,application/json"></div>
+  <div class="top-actions"><button class="btn header-create" id="headerCreateBtn" type="button" aria-label="Créer ou ajouter une vidéo" title="Créer">＋ <span class="button-copy">Créer</span></button><button class="btn header-export" id="exportBtn" type="button" aria-label="Exporter la sauvegarde" title="Exporter">⇧ <span class="button-copy">Exporter</span></button><button class="btn header-import" id="importBtn" type="button" aria-label="Importer une sauvegarde" title="Importer">⇩ <span class="button-copy">Importer</span></button><a class="yt-header-icon yt-notifications" href="https://www.youtube.com/notifications" target="_blank" rel="noopener noreferrer" aria-label="Notifications YouTube" title="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></a><a class="yt-account" href="#youtubeImportTitle" aria-label="Connexion Google" title="Connexion Google"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.8-4 3.3-6 7.5-6s6.7 2 7.5 6"/></svg><span class="button-copy">Connexion</span></a><input class="file-input" id="fileInput" type="file" accept=".json,application/json"></div>
 </div></header>
 <div class="app-shell">
-  <aside class="sidebar" aria-label="Navigation principale"><nav>
-    <a class="sidebar-link" href="#libraryTitle"><span class="nav-icon" aria-hidden="true">♡</span><span>Vidéos « J’aime »</span></a>
-    <a class="sidebar-link" href="#playlistLibraryTitle"><span class="nav-icon" aria-hidden="true">▤</span><span>Playlists</span></a>
-    <a class="sidebar-link" href="#watchLaterTitle"><span class="nav-icon" aria-hidden="true">◷</span><span>À regarder plus tard</span></a>
-    <div class="sidebar-divider"></div>
-    <a class="sidebar-link" href="#youtubeImportTitle"><span class="nav-icon" aria-hidden="true">⇩</span><span>Importer depuis YouTube</span></a>
-    <a class="sidebar-link" href="#addTitle"><span class="nav-icon" aria-hidden="true">＋</span><span>Ajouter une vidéo</span></a>
+  <aside class="sidebar" id="mainSidebar" aria-label="Navigation principale"><nav>
+    <div class="nav-home-group">
+      <a class="sidebar-link" href="#homeStart" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>Accueil</span></a>
+      <a class="sidebar-link" href="#saved-playlist-shorts"><span class="nav-icon" aria-hidden="true">▣</span><span>Shorts</span></a>
+      <a class="sidebar-link" href="https://www.youtube.com/feed/channels" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">▤</span><span>Abonnements</span></a>
+      <a class="sidebar-link mobile-you" href="#playlistLibraryTitle"><span class="nav-icon" aria-hidden="true">◉</span><span>Vous</span></a>
+    </div>
+    <div class="sidebar-divider nav-extra"></div>
+    <div class="nav-group-title nav-extra">Vous</div>
+    <div class="nav-extra">
+      <a class="sidebar-link" href="#libraryTitle"><span class="nav-icon" aria-hidden="true">▣</span><span>Ma vidéothèque</span></a>
+      <a class="sidebar-link" href="https://www.youtube.com/feed/history" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">◴</span><span>Historique</span></a>
+      <a class="sidebar-link" href="#playlistLibraryTitle"><span class="nav-icon" aria-hidden="true">▤</span><span>Playlists</span></a>
+      <a class="sidebar-link" href="#watchLaterTitle"><span class="nav-icon" aria-hidden="true">◷</span><span>À regarder plus tard</span></a>
+      <a class="sidebar-link" href="#libraryTitle"><span class="nav-icon" aria-hidden="true">♡</span><span>Vidéos « J’aime »</span></a>
+    </div>
+    <div class="sidebar-divider nav-extra"></div>
+    <div class="nav-group-title nav-extra">Explorer</div>
+    <div class="nav-extra">
+      <a class="sidebar-link" href="https://www.youtube.com/feed/trending" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">⌁</span><span>Tendances</span></a>
+      <a class="sidebar-link" href="https://music.youtube.com" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">♫</span><span>Musique</span></a>
+      <a class="sidebar-link" href="https://www.youtube.com/gaming" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">♙</span><span>Jeux vidéo</span></a>
+      <a class="sidebar-link" href="https://www.youtube.com/learning" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">▱</span><span>Apprentissage</span></a>
+      <a class="sidebar-link" href="https://www.youtube.com/sports" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">⚽</span><span>Sport</span></a>
+    </div>
+    <div class="sidebar-divider nav-extra"></div>
+    <div class="nav-group-title nav-extra">Plus sur YouTube</div>
+    <div class="nav-extra">
+      <a class="sidebar-link" href="https://www.youtube.com/premium" target="_blank" rel="noopener noreferrer"><span class="nav-icon youtube-red" aria-hidden="true">▶</span><span>YouTube Premium</span></a>
+      <a class="sidebar-link" href="https://www.youtube.com/kids" target="_blank" rel="noopener noreferrer"><span class="nav-icon" aria-hidden="true">●</span><span>YouTube Kids</span></a>
+    </div>
+    <div class="sidebar-divider nav-extra"></div>
+    <div class="nav-extra">
+      <a class="sidebar-link" href="#youtubeImportTitle"><span class="nav-icon" aria-hidden="true">⇩</span><span>Importer depuis YouTube</span></a>
+      <a class="sidebar-link" href="#addTitle"><span class="nav-icon" aria-hidden="true">＋</span><span>Ajouter une vidéo</span></a>
+    </div>
   </nav></aside>
 <main class="wrap">
-  <section class="hero"><div><h2>Toutes tes vidéos,<br>au même endroit.</h2><p>Garde les liens de tes vidéos YouTube aimées et de tes favoris TikTok dans une bibliothèque facile à retrouver.</p></div><div class="counter"><strong id="totalCount">0</strong><span>vidéos enregistrées</span></div></section>
-  <nav class="library-shortcuts" aria-label="Accès rapide à la bibliothèque"><a href="#libraryTitle">Vidéos « J’aime »</a><a href="#playlistLibraryTitle">Playlists</a><a href="#watchLaterExportBtn">À regarder plus tard</a></nav>
+  <section class="hero" id="homeStart"><div><h2>Toutes tes vidéos,<br>au même endroit.</h2><p>Garde les liens de tes vidéos YouTube aimées et de tes favoris TikTok dans une bibliothèque facile à retrouver.</p></div><div class="counter"><strong id="totalCount">0</strong><span>vidéos enregistrées</span></div></section>
+  <nav class="library-shortcuts" aria-label="Accès rapide à la bibliothèque"><a href="#libraryTitle">Vidéos « J’aime »</a><a href="#saved-playlist-shorts">Shorts enregistrés</a><a href="#playlistLibraryTitle">Playlists</a><a href="#watchLaterExportBtn">À regarder plus tard</a></nav>
   <p><a class="btn primary" href="https://www.youtube.com/playlist?list=LL" target="_blank" rel="noopener noreferrer" style="display:inline-block;text-decoration:none">Voir mes vidéos « J’aime » sur YouTube ↗</a></p>
   <aside class="notice"><span aria-hidden="true">ⓘ</span><div><b>À savoir :</b> Les vidéos sont enregistrées dans le stockage de ce navigateur, sur cet appareil. L’export JSON principal n’inclut pas la liste « À regarder plus tard » ; utilise l’export WL séparé pour cette liste.</div></aside>
-  <section class="library" aria-labelledby="libraryTitle"><div class="card-title"><h3 id="libraryTitle">Ma collection</h3><span id="shownCount">0 vidéo</span></div><p class="oauth-copy">Le relevé affiche les vidéos renvoyées par YouTube, avec titre, miniature et date disponible. Elles sont classées du plus ancien au plus récent selon leur position dans la playlist ; les positions inconnues suivent. La date indiquée peut être celle de publication ou de création si YouTube ne fournit pas la date d’ajout. Masquer une vidéo ne change pas son statut sur YouTube.</p><aside class="notice" id="snapshotNotice" role="status">Synchronisation nécessaire : les anciennes vidéos sont conservées dans « Tout ».</aside><nav class="filters" aria-label="Filtrer les vidéos"><button class="tab active" data-filter="youtube-verified" aria-pressed="true">J’aime — dernier relevé</button><button class="tab" data-filter="all" aria-pressed="false">Tout (archives incluses)</button><button class="tab" data-filter="youtube" aria-pressed="false">YouTube — archives incluses</button><button class="tab" data-filter="tiktok" aria-pressed="false">TikTok favorites</button><button class="tab" data-filter="hidden" aria-pressed="false">Masquées ici</button><button class="tab" data-filter="long" aria-pressed="false">Longues vidéos (≥ 1 h)</button></nav><section id="categoryTools" class="category-tools" aria-label="Filtre par catégorie" hidden><p class="category-heading">Catégories — uniquement le dernier relevé « J’aime »</p><div class="category-tabs" role="group" aria-label="Filtrer par catégorie"><button class="category-tab active" type="button" data-category-filter="all" aria-pressed="true">Tous</button><button class="category-tab" type="button" data-category-filter="Super-héros" aria-pressed="false">Super-héros</button><button class="category-tab" type="button" data-category-filter="Jeux vidéo" aria-pressed="false">Jeux vidéo</button><button class="category-tab" type="button" data-category-filter="Films" aria-pressed="false">Films</button><button class="category-tab" type="button" data-category-filter="Technologie" aria-pressed="false">Technologie</button><button class="category-tab" type="button" data-category-filter="À classer" aria-pressed="false">À classer</button><button class="category-tab" type="button" id="durationTagFilter" aria-pressed="false" aria-label="Filtrer par tag Longues vidéos, au moins 1 heure">＋ Longues vidéos (≥ 1 h)</button></div><p class="category-disclaimer">Les catégories proposées sont des suggestions fondées uniquement sur les mots et expressions du titre, jamais sur les miniatures. En cas de doute, la suggestion est « À classer » ; tu peux corriger chaque vidéo.</p></section><section id="durationTools" class="category-tools" aria-label="Filtre et récupération des durées"><p class="category-heading">Durée réelle YouTube — filtre indépendant des catégories</p><p class="category-disclaimer">« Longues vidéos » inclut uniquement les vidéos YouTube dont contentDetails.duration vaut au moins 60 minutes (3 600 secondes). Une durée absente, P0D ou égale à zéro reste inconnue, jamais courte ni longue. La récupération ne synchronise pas les J’aime et ne supprime ni ne remplace aucune vidéo.</p><div class="duration-stats" id="durationStats" aria-live="polite">Durées YouTube : 0 connue · 0 inconnue.</div><div class="duration-actions"><button class="btn primary" id="durationFetchBtn" type="button">Récupérer les durées inconnues via l’API YouTube</button><button class="btn duration-stop" id="durationStopBtn" type="button" hidden>Interrompre (garder les lots reçus)</button></div><progress class="duration-progress" id="durationProgress" max="100" value="0" hidden aria-label="Progression de récupération des durées"></progress><div class="duration-status" id="durationStatus" role="status" aria-live="polite"></div></section><div id="categoryStorageStatus" class="category-storage-status" role="status" aria-live="polite"></div><div id="videoGrid" class="video-grid"></div><div id="emptyState" class="empty"><div class="emoji">✦</div><b>Ta collection commence ici</b><span>Ajoute un lien ci-dessus pour enregistrer ta première vidéo.</span></div><div class="more-row" id="moreRow" hidden><button class="btn" id="moreBtn" type="button">Afficher les vidéos suivantes</button></div></section>
+  <section class="library" aria-labelledby="libraryTitle"><div class="card-title"><h3 id="libraryTitle">Ma collection</h3><span id="shownCount">0 vidéo</span></div><details class="yt-help"><summary>À propos du relevé « J’aime »</summary><p class="oauth-copy">Le relevé affiche les vidéos renvoyées par YouTube, avec titre, miniature et date disponible. Elles sont classées du plus ancien au plus récent selon leur position dans la playlist ; les positions inconnues suivent. La date indiquée peut être celle de publication ou de création si YouTube ne fournit pas la date d’ajout. Masquer une vidéo ne change pas son statut sur YouTube.</p></details><aside class="notice" id="snapshotNotice" role="status">Synchronisation nécessaire : les anciennes vidéos sont conservées dans « Tout ».</aside><nav class="filters" aria-label="Filtrer les vidéos"><button class="tab active" data-filter="youtube-verified" aria-pressed="true">J’aime — dernier relevé</button><button class="tab" data-filter="all" aria-pressed="false">Tout (archives incluses)</button><button class="tab" data-filter="youtube" aria-pressed="false">YouTube — archives incluses</button><button class="tab" data-filter="tiktok" aria-pressed="false">TikTok favorites</button><button class="tab" data-filter="hidden" aria-pressed="false">Masquées ici</button><button class="tab" data-filter="long" aria-pressed="false">Longues vidéos (≥ 1 h)</button></nav><section id="categoryTools" class="category-tools" aria-label="Filtre par catégorie" hidden><p class="category-heading">Catégories — uniquement le dernier relevé « J’aime »</p><div class="category-tabs" role="group" aria-label="Filtrer par catégorie"><button class="category-tab active" type="button" data-category-filter="all" aria-pressed="true">Tous</button><button class="category-tab" type="button" data-category-filter="Super-héros" aria-pressed="false">Super-héros</button><button class="category-tab" type="button" data-category-filter="Jeux vidéo" aria-pressed="false">Jeux vidéo</button><button class="category-tab" type="button" data-category-filter="Films" aria-pressed="false">Films</button><button class="category-tab" type="button" data-category-filter="Technologie" aria-pressed="false">Technologie</button><button class="category-tab" type="button" data-category-filter="À classer" aria-pressed="false">À classer</button><button class="category-tab" type="button" id="durationTagFilter" aria-pressed="false" aria-label="Filtrer par tag Longues vidéos, au moins 1 heure">＋ Longues vidéos (≥ 1 h)</button></div><p class="category-disclaimer">Les catégories proposées sont des suggestions fondées uniquement sur les mots et expressions du titre, jamais sur les miniatures. En cas de doute, la suggestion est « À classer » ; tu peux corriger chaque vidéo.</p></section><details class="yt-details"><summary>Filtres et outils de durée vidéo</summary><section id="durationTools" class="category-tools" aria-label="Filtre et récupération des durées"><p class="category-heading">Durée réelle YouTube — filtre indépendant des catégories</p><p class="category-disclaimer">« Longues vidéos » inclut uniquement les vidéos YouTube dont contentDetails.duration vaut au moins 60 minutes (3 600 secondes). Une durée absente, P0D ou égale à zéro reste inconnue, jamais courte ni longue. La récupération ne synchronise pas les J’aime et ne supprime ni ne remplace aucune vidéo.</p><div class="duration-stats" id="durationStats" aria-live="polite">Durées YouTube : 0 connue · 0 inconnue.</div><div class="duration-actions"><button class="btn primary" id="durationFetchBtn" type="button">Récupérer les durées inconnues via l’API YouTube</button><button class="btn duration-stop" id="durationStopBtn" type="button" hidden>Interrompre (garder les lots reçus)</button></div><progress class="duration-progress" id="durationProgress" max="100" value="0" hidden aria-label="Progression de récupération des durées"></progress><div class="duration-status" id="durationStatus" role="status" aria-live="polite"></div></section></details><div id="categoryStorageStatus" class="category-storage-status" role="status" aria-live="polite"></div><div id="videoGrid" class="video-grid"></div><div id="emptyState" class="empty"><div class="emoji">✦</div><b>Ta collection commence ici</b><span>Ajoute un lien ci-dessus pour enregistrer ta première vidéo.</span></div><div class="more-row" id="moreRow" hidden><button class="btn" id="moreBtn" type="button">Afficher les vidéos suivantes</button></div></section>
   <section class="oauth-card" aria-labelledby="youtubeImportTitle">
     <div class="card-title"><h3 id="youtubeImportTitle">Importer depuis YouTube</h3><span>Connexion Google directe</span></div>
     <p class="oauth-copy"><strong>Pour voir tes J’aime, lance une nouvelle synchronisation et choisis le bon compte Google.</strong> Seuls les J’aime confirmés individuellement par l’API sont ajoutés au dernier relevé. Les vidéos dont l’API confirme qu’elles ne sont pas aimées seront retirées de la collection locale ; les statuts inconnus restent dans les archives séparées. Rien ne sera retiré de YouTube. Le compteur YouTube peut différer du relevé.</p>
@@ -1050,7 +1333,7 @@ body{background:#0f0f0f;color:#f1f1f1}
   }
   function bulkDate(value){if(typeof value!=='string'||!value||!Number.isFinite(Date.parse(value)))return'';return new Intl.DateTimeFormat('fr-FR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value))}
   function bulkInfoText(meta,count){if(!meta)return`${count.toLocaleString('fr-FR')} élément(s) distinct(s) conservé(s) dans cette base.`;const state=meta.status==='complete'?'Lecture terminée (selon les pages API reçues)':meta.status==='incomplete'?'Lecture incomplète — reprise possible':meta.status==='loading'?'Lecture en cours / à reprendre':meta.status==='error'?'Dernière lecture en erreur — reprise possible':'Aucune lecture effectuée';const received=Number.isSafeInteger(meta.receivedLastRun)?meta.receivedLastRun:0;const date=meta.lastFetchedAt?` · dernière lecture ${bulkDate(new Date(meta.lastFetchedAt).toISOString())}`:'';const issue=meta.errorMessage?` · ${meta.errorMessage}`:'';return`${state} · ${count.toLocaleString('fr-FR')} élément(s) distinct(s) conservé(s) · ${received.toLocaleString('fr-FR')} reçu(s) au cycle enregistré${date}${issue}`}
-  async function renderBulkCard(playlist){const previous=[...bulkGrid.children].find(card=>card.dataset.bulkPlaylistId===playlist.id),card=document.createElement('article');card.className='bulk-card youtube-playlist-card';card.dataset.bulkPlaylistId=playlist.id;const cover=document.createElement('button');cover.type='button';cover.className='bulk-cover';cover.dataset.bulkView=playlist.id;cover.setAttribute('aria-label',`Afficher la playlist ${playlist.title}`);const mosaic=document.createElement('div');mosaic.className='bulk-cover-mosaic';const coverCount=document.createElement('span');coverCount.textContent='Playlist';const play=document.createElement('span');play.className='bulk-cover-play';play.textContent='▶';const overlay=document.createElement('div');overlay.className='bulk-cover-overlay';overlay.append(play,coverCount);for(let i=0;i<4;i++){const cell=document.createElement('div');cell.className='bulk-cover-cell';const placeholder=document.createElement('span');placeholder.className='bulk-cover-placeholder';placeholder.textContent='▶';cell.append(placeholder);mosaic.append(cell)}cover.append(mosaic,overlay);const title=document.createElement('h4');title.textContent=playlist.title;const source=document.createElement('a');source.href=`https://www.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;source.target='_blank';source.rel='noopener noreferrer';source.textContent='YouTube ↗';const statusLine=document.createElement('p');statusLine.className='bulk-card-status';statusLine.textContent='Lecture du stockage…';card.append(cover,title,source,statusLine);if(previous)previous.replaceWith(card);else bulkGrid.append(card);if(playlist.id==='LL'||playlist.id==='WL'){try{const stored=playlist.id==='WL'?loadPlaylistVideoSnapshot('WL'):[];coverCount.textContent=playlist.id==='WL'?`${stored.length.toLocaleString('fr-FR')} vidéos`:'J’aime';for(let i=0;i<Math.min(4,stored.length);i++){const img=document.createElement('img');img.src=`https://i.ytimg.com/vi/${encodeURIComponent(stored[i].id)}/mqdefault.jpg`;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();mosaic.children[i].replaceChildren(img)}}catch{}statusLine.textContent=playlist.id==='LL'?'J’aime : collection séparée, jamais chargée par le module de groupes.':'À regarder plus tard : liste privée séparée, préservée par le transfert dédié.';return}try{const [meta,count,preview]=bulkDb?await Promise.all([bulkGetMeta(playlist.id),bulkCount(playlist.id),bulkReadPage(playlist.id,0,4)]):[null,0,{rows:[]}];let legacy=[];try{legacy=loadPlaylistVideoSnapshot(playlist.id).sort((a,b)=>a.position-b.position)}catch{}const shownCount=count||legacy.length,coverRows=count?preview.rows:legacy.map(row=>({videoId:row.id}));coverCount.textContent=`${shownCount.toLocaleString('fr-FR')} vidéos`;cover.setAttribute('aria-label',`Afficher la playlist ${playlist.title}, ${shownCount.toLocaleString('fr-FR')} vidéos enregistrées`);for(let i=0;i<Math.min(4,coverRows.length);i++){const id=String(coverRows[i].videoId||'');if(!/^[A-Za-z0-9_-]{11}$/.test(id))continue;const img=document.createElement('img');img.src=`https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();mosaic.children[i].replaceChildren(img)}statusLine.textContent=legacy.length&&!count?`${legacy.length.toLocaleString('fr-FR')} vidéo(s) déjà enregistrée(s) sur cet appareil.`:bulkInfoText(meta,count);if(meta?.status==='error')statusLine.classList.add('bulk-error');else if(meta?.status==='complete')statusLine.classList.add('bulk-ok');const actions=document.createElement('div');actions.className='bulk-card-actions';const view=document.createElement('button');view.type='button';view.className='btn';view.textContent='Afficher la playlist';view.dataset.bulkView=playlist.id;view.disabled=youtubeImportRunning||durationLookupRunning||!!oauthAction;actions.append(view);const load=document.createElement('button');load.type='button';load.className='btn primary';load.dataset.bulkLoad=playlist.id;load.disabled=!bulkDb||youtubeImportRunning||durationLookupRunning||!!oauthAction;load.textContent=meta?.status==='complete'?'Relire (conserver les données)':'Importer / reprendre';actions.append(load);const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.dataset.bulkRemove=playlist.id;remove.textContent='Retirer de cette liste';remove.setAttribute('aria-label',`Retirer ${playlist.title} de cette liste locale`);actions.append(remove);card.append(actions)}catch(error){statusLine.textContent=`Stockage illisible : ${error?.message||'erreur IndexedDB'}`;statusLine.classList.add('bulk-error')}}
+  async function renderBulkCard(playlist){const previous=[...bulkGrid.children].find(card=>card.dataset.bulkPlaylistId===playlist.id),card=document.createElement('article');card.className='bulk-card youtube-playlist-card';card.dataset.bulkPlaylistId=playlist.id;card.id=playlist.title==='Shorts enregistrés'?'saved-playlist-shorts':'saved-playlist-'+playlist.id;const cover=document.createElement('button');cover.type='button';cover.className='bulk-cover';cover.dataset.bulkView=playlist.id;cover.setAttribute('aria-label',`Afficher la playlist ${playlist.title}`);const mosaic=document.createElement('div');mosaic.className='bulk-cover-mosaic';const coverCount=document.createElement('span');coverCount.textContent='Playlist';const play=document.createElement('span');play.className='bulk-cover-play';play.textContent='▶';const overlay=document.createElement('div');overlay.className='bulk-cover-overlay';overlay.append(play,coverCount);for(let i=0;i<4;i++){const cell=document.createElement('div');cell.className='bulk-cover-cell';const placeholder=document.createElement('span');placeholder.className='bulk-cover-placeholder';placeholder.textContent='▶';cell.append(placeholder);mosaic.append(cell)}cover.append(mosaic,overlay);const title=document.createElement('h4');title.textContent=playlist.title;const source=document.createElement('a');source.href=`https://www.youtube.com/playlist?list=${encodeURIComponent(playlist.id)}`;source.target='_blank';source.rel='noopener noreferrer';source.textContent='YouTube ↗';const statusLine=document.createElement('p');statusLine.className='bulk-card-status';statusLine.textContent='Lecture du stockage…';card.append(cover,title,source,statusLine);if(previous)previous.replaceWith(card);else bulkGrid.append(card);if(playlist.id==='LL'||playlist.id==='WL'){try{const stored=playlist.id==='WL'?loadPlaylistVideoSnapshot('WL'):[];coverCount.textContent=playlist.id==='WL'?`${stored.length.toLocaleString('fr-FR')} vidéos`:'J’aime';for(let i=0;i<Math.min(4,stored.length);i++){const img=document.createElement('img');img.src=`https://i.ytimg.com/vi/${encodeURIComponent(stored[i].id)}/mqdefault.jpg`;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();mosaic.children[i].replaceChildren(img)}}catch{}statusLine.textContent=playlist.id==='LL'?'J’aime : collection séparée, jamais chargée par le module de groupes.':'À regarder plus tard : liste privée séparée, préservée par le transfert dédié.';return}try{const [meta,count,preview]=bulkDb?await Promise.all([bulkGetMeta(playlist.id),bulkCount(playlist.id),bulkReadPage(playlist.id,0,4)]):[null,0,{rows:[]}];let legacy=[];try{legacy=loadPlaylistVideoSnapshot(playlist.id).sort((a,b)=>a.position-b.position)}catch{}const shownCount=count||legacy.length,coverRows=count?preview.rows:legacy.map(row=>({videoId:row.id}));coverCount.textContent=`${shownCount.toLocaleString('fr-FR')} vidéos`;cover.setAttribute('aria-label',`Afficher la playlist ${playlist.title}, ${shownCount.toLocaleString('fr-FR')} vidéos enregistrées`);for(let i=0;i<Math.min(4,coverRows.length);i++){const id=String(coverRows[i].videoId||'');if(!/^[A-Za-z0-9_-]{11}$/.test(id))continue;const img=document.createElement('img');img.src=`https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();mosaic.children[i].replaceChildren(img)}statusLine.textContent=legacy.length&&!count?`${legacy.length.toLocaleString('fr-FR')} vidéo(s) déjà enregistrée(s) sur cet appareil.`:bulkInfoText(meta,count);if(meta?.status==='error')statusLine.classList.add('bulk-error');else if(meta?.status==='complete')statusLine.classList.add('bulk-ok');const actions=document.createElement('div');actions.className='bulk-card-actions';const view=document.createElement('button');view.type='button';view.className='btn';view.textContent='Afficher la playlist';view.dataset.bulkView=playlist.id;view.disabled=youtubeImportRunning||durationLookupRunning||!!oauthAction;actions.append(view);const load=document.createElement('button');load.type='button';load.className='btn primary';load.dataset.bulkLoad=playlist.id;load.disabled=!bulkDb||youtubeImportRunning||durationLookupRunning||!!oauthAction;load.textContent=meta?.status==='complete'?'Relire (conserver les données)':'Importer / reprendre';actions.append(load);const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.dataset.bulkRemove=playlist.id;remove.textContent='Retirer de cette liste';remove.setAttribute('aria-label',`Retirer ${playlist.title} de cette liste locale`);actions.append(remove);card.append(actions)}catch(error){statusLine.textContent=`Stockage illisible : ${error?.message||'erreur IndexedDB'}`;statusLine.classList.add('bulk-error')}}
   let bulkRenderGeneration=0;
   async function renderBulkCards(onlyPlaylist=null){if(onlyPlaylist){await renderBulkCard(onlyPlaylist);return}$('#bulkStorageSummary').textContent=`IndexedDB distincte · ${savedPlaylists.filter(p=>p.id!=='LL'&&p.id!=='WL').length.toLocaleString('fr-FR')} playlist(s) candidates`;const generation=++bulkRenderGeneration,playlists=savedPlaylists.filter(p=>p.id!=='LL'&&p.id!=='WL');bulkGrid.replaceChildren();for(let i=0;i<playlists.length;i+=8){if(generation!==bulkRenderGeneration)return;await Promise.all(playlists.slice(i,i+8).map(renderBulkCard))}}
   async function renderBulkItems(){if(!bulkSelectedId)return;const selectedId=bulkSelectedId,offset=bulkViewOffset,playlist=savedPlaylists.find(p=>p.id===selectedId);if(!playlist)return;$('#bulkDetail').hidden=false;$('#bulkDetailTitle').textContent=playlist.title;const result=bulkDb?await bulkReadPage(selectedId,offset,BULK_PAGE_SIZE):{rows:[],total:0},meta=bulkDb?await bulkGetMeta(selectedId):null;if(selectedId!==bulkSelectedId||offset!==bulkViewOffset)return;$('#bulkDetailSummary').textContent=`${bulkInfoText(meta,result.total)} · affichage ${result.total?bulkViewOffset+1:0}–${Math.min(bulkViewOffset+result.rows.length,result.total)} sur ${result.total}.`;const list=$('#bulkItems');list.replaceChildren();let legacy=[];let legacyError='';try{legacy=loadPlaylistVideoSnapshot(selectedId).sort((a,b)=>a.position-b.position)}catch(error){legacyError=error?.message||'Données locales illisibles.'}$('#bulkItemsEmpty').hidden=result.total!==0||legacy.length>0;$('#bulkItemsEmpty').textContent=meta?.status==='complete'?'L’API a répondu avec 0 élément pour cette playlist à ce relevé.':'Aucun élément reçu / conservé pour cette playlist. Cela ne signifie pas que la playlist soit vide ou accessible.';for(const row of result.rows){const li=document.createElement('li');li.className='youtube-playlist-item';const videoId=typeof row.videoId==='string'?row.videoId:'',validVideo=/^[A-Za-z0-9_-]{11}$/.test(videoId),name=row.title|| (validVideo?'Vidéo sans titre':'Élément sans vidéo accessible'),details=[];if(validVideo){const link=document.createElement('a');link.className='youtube-video-link';link.href=`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;link.target='_blank';link.rel='noopener noreferrer';const img=document.createElement('img');img.className='youtube-video-thumb';img.src=`https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();const copy=document.createElement('span');copy.className='youtube-video-copy';const title=document.createElement('span');title.className='youtube-video-title';title.textContent=name;copy.append(title);link.append(img,copy);li.append(link)}else{const placeholder=document.createElement('span');placeholder.className='youtube-video-placeholder';placeholder.textContent='▶';const copy=document.createElement('span');copy.className='youtube-video-copy';const title=document.createElement('span');title.className='youtube-video-title';title.textContent=name+' — identifiant vidéo absent/non accessible';copy.append(title);li.append(placeholder,copy)}details.push(row.position===null?'position inconnue':`position ${Number(row.position)+1}`);const added=bulkDate(row.addedAt);if(added)details.push(`ajoutée à la playlist ${added}`);const published=bulkDate(row.videoPublishedAt);if(published)details.push(`publication ${published}`);const metaLine=document.createElement('span');metaLine.className='bulk-item-meta';metaLine.textContent=details.join(' · ');li.append(metaLine);list.append(li)}renderLegacyPlaylistItems(legacy,result.total,legacyError);const pager=$('#bulkPager');pager.hidden=result.total<=BULK_PAGE_SIZE;$('#bulkPrevBtn').disabled=bulkViewOffset===0;$('#bulkNextBtn').disabled=bulkViewOffset+BULK_PAGE_SIZE>=result.total}
@@ -1105,5 +1388,11 @@ body{background:#0f0f0f;color:#f1f1f1}
 })();
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+(()=>{const button=document.getElementById('navToggle'),shell=document.querySelector('.app-shell');if(!button||!shell)return;button.addEventListener('click',()=>{const collapsed=shell.classList.toggle('nav-collapsed');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Afficher le menu':'Réduire le menu')})})();
+</script>
+<script>
+(()=>{const create=document.getElementById('headerCreateBtn');create?.addEventListener('click',()=>document.getElementById('addTitle')?.scrollIntoView({behavior:'smooth',block:'start'}));document.querySelectorAll('a[href="#saved-playlist-shorts"]').forEach(link=>link.addEventListener('click',()=>setTimeout(()=>document.querySelector('#saved-playlist-shorts [data-bulk-view]')?.click(),0)));document.querySelectorAll('.nav-home-group .sidebar-link[href^="#"]').forEach(link=>link.addEventListener('click',()=>{document.querySelectorAll('.nav-home-group .sidebar-link[aria-current="page"]').forEach(active=>active.removeAttribute('aria-current'));link.setAttribute('aria-current','page')}))})();
+</script>
 </body>
 </html>
