@@ -43,7 +43,9 @@ with sync_playwright() as p:
     assert page.locator('#playlistGrid').get_by_text('À voir demain').count() == 1
     assert page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 3
     assert page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=WL]').count() == 0
-    page.locator('[data-bulk-playlist-id=PLone] button[data-bulk-view]').first.click()
+    assert page.get_by_text('Afficher la playlist', exact=True).count() == 0
+    assert page.locator('[data-bulk-playlist-id=PLone] .bulk-playlist-title').inner_text() == 'Voyages'
+    page.locator('[data-bulk-playlist-id=PLone] .bulk-playlist-title').click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Voyages' && document.querySelectorAll('#bulkItems li').length===35")
     mobile_row = page.locator('#bulkItems li').first.evaluate('''li => {
       const link=li.querySelector('.youtube-video-link'),thumb=li.querySelector('.youtube-video-thumb'),title=li.querySelector('.youtube-video-title'),meta=li.querySelector('.bulk-item-meta');
@@ -63,7 +65,7 @@ with sync_playwright() as p:
     page.locator('#bulkNextBtn').click()
     page.wait_for_function("document.querySelector('#bulkItems li')?.textContent.includes('Vidéo 35')")
     assert page.locator('#bulkItems li').count() == 3
-    page.locator('[data-bulk-playlist-id=PLtwo] button[data-bulk-view]').first.click()
+    page.locator('[data-bulk-playlist-id=PLtwo] .bulk-card-status').click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Musique' && document.querySelector('#legacyPlaylistItems li')?.textContent.includes('Première chanson')")
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[0].startswith('Première chanson')
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[1].startswith('Deuxième chanson')
