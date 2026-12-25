@@ -18,6 +18,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, executable_path='/usr/bin/chromium', args=['--no-sandbox'])
     context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
     page = context.new_page()
+    page.route('https://www.youtube.com/iframe_api', lambda route: route.fulfill(status=200, content_type='application/javascript', body='''window.YT={Player:function(target,options){const mount=typeof target==='string'?document.getElementById(target):target,frame=document.createElement('iframe');frame.id=mount.id;frame.src='about:blank';mount.replaceWith(frame);this.destroy=()=>frame.remove();window.__cuePlayerConfig={videoId:options.videoId,playerVars:options.playerVars};window.__cuePlayerError=code=>options.events.onError({data:code,target:this});setTimeout(()=>options.events.onReady({target:this}),0)}};window.onYouTubeIframeAPIReady();'''))
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
     page.goto(url, wait_until='domcontentloaded')
@@ -53,14 +54,28 @@ with sync_playwright() as p:
     assert page.locator('#bulkPlayerFrame').count() == 0, 'Opening a playlist must not autoplay or load a video'
     assert page.locator('#bulkPlayerStage').get_by_text('La lecture ne démarre pas automatiquement').is_visible()
     first_video = page.locator('#bulkItems li').first
-    assert 'v=bulkvideo00' in first_video.locator('a.youtube-video-link').get_attribute('href')
-    first_video.locator('a.youtube-video-link').click()
-    page.wait_for_function("document.querySelector('#bulkPlayerFrame')?.src.includes('/embed/bulkvideo00')")
-    player_src = page.locator('#bulkPlayerFrame').get_attribute('src')
-    assert 'autoplay=0' in player_src, player_src
-    assert 'controls=1' in player_src, player_src
-    assert page.locator('#bulkPlayerYoutubeLink').is_visible()
-    assert 'v=bulkvideo00' in page.locator('#bulkPlayerYoutubeLink').get_attribute('href')
+    video_control = first_video.locator('a.youtube-video-link')
+    page.wait_for_function("document.querySelector('#bulkItems a.youtube-video-link')?.dataset.videoId==='bulkvideo00'")
+    assert video_control.get_attribute('href') == '#bulkPlayerStage'
+    assert video_control.get_attribute('target') is None
+    assert video_control.get_attribute('role') == 'button'
+    video_control.click()
+    page.wait_for_function("document.querySelector('#bulkPlayerFrame') && window.__cuePlayerConfig?.videoId==='bulkvideo00'")
+    player_config = page.evaluate('window.__cuePlayerConfig')
+    assert player_config['playerVars']['autoplay'] == 0, player_config
+    assert player_config['playerVars']['controls'] == 1, player_config
+    assert page.locator('#bulkPlayerYoutubeLink').count() == 0
+    assert page.locator('#bulkDetail a[href^="https://www.youtube.com/"]').count() == 0
+    assert 'youtube.com' not in page.url
+    assert len(context.pages) == 1
+    assert page.locator('#bulkDetail a[target]').count() == 0
+    assert page.locator('#bulkDetail a[href*="youtube.com"]').count() == 0
+    page.evaluate('window.__cuePlayerError(101)')
+    assert page.locator('#bulkPlayerStatus').get_by_text('Le propriétaire de cette vidéo a désactivé la lecture intégrée', exact=False).is_visible()
+    assert 'youtube.com' not in page.url
+    page.evaluate('window.__cuePlayerError(150)')
+    assert page.locator('#bulkPlayerStatus').get_by_text('Le propriétaire de cette vidéo a désactivé la lecture intégrée', exact=False).is_visible()
+    assert 'youtube.com' not in page.url
     mobile_row = page.locator('#bulkItems li').first.evaluate('''li => {
       const link=li.querySelector('.youtube-video-link'),thumb=li.querySelector('.youtube-video-thumb'),title=li.querySelector('.youtube-video-title'),meta=li.querySelector('.bulk-item-meta');
       const image=thumb.getBoundingClientRect(),heading=title.getBoundingClientRect(),details=meta.getBoundingClientRect();
@@ -85,9 +100,14 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Musique' && document.querySelector('#legacyPlaylistItems li')?.textContent.includes('Première chanson')")
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[0].startswith('Première chanson')
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[1].startswith('Deuxième chanson')
-    page.locator('#legacyPlaylistItems li').first.locator('a.playlist-video-link').click()
-    page.wait_for_function("document.querySelector('#bulkPlayerFrame')?.src.includes('/embed/musicvideo1')")
-    assert page.locator('#bulkPlayerYoutubeLink').is_visible()
+    legacy_control = page.locator('#legacyPlaylistItems li').first.locator('a.playlist-video-link')
+    page.wait_for_function("document.querySelector('#legacyPlaylistItems a.playlist-video-link')?.dataset.videoId==='musicvideo1'")
+    assert legacy_control.get_attribute('href') == '#bulkPlayerStage'
+    legacy_control.click()
+    page.wait_for_function("window.__cuePlayerConfig?.videoId==='musicvideo1'")
+    assert page.locator('#bulkDetail a[href^="https://www.youtube.com/"]').count() == 0
+    assert 'youtube.com' not in page.url
+    assert len(context.pages) == 1
     page.locator('#playlistBackBtn').click()
     page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     page.locator('[data-bulk-playlist-id=YS] button[data-bulk-view]').first.click()
@@ -305,11 +325,11 @@ with sync_playwright() as p:
     assert set(recovery_page.locator('#bulkPlaylistGrid h4').all_text_contents()) == {'The King','Musique','Shorts enregistrés'}
     assert recovery_page.locator('#watchLaterPlaylist .playlist-video-item').count() == 185
     recovery_page.locator('[data-bulk-playlist-id=PLking0001] [data-bulk-view]').first.click()
-    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=bulkking001'))")
+    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.dataset.videoId==='bulkking001'&&a.getAttribute('href')==='#bulkPlayerStage')")
     recovery_page.locator('#playlistBackBtn').click()
     recovery_page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
-    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=shortvid001'))")
+    recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.dataset.videoId==='shortvid001'&&a.getAttribute('href')==='#bulkPlayerStage')")
     recovery_after = recovery_page.evaluate('''async () => ({
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       wl:localStorage.getItem('ma-videotheque-playlist-videos-v1:WL'),
@@ -360,11 +380,11 @@ with sync_playwright() as p:
     assert 'Les contenus déjà enregistrés restent disponibles' in public_recovery_page.locator('#bulkStatus').inner_text()
     assert 'Aucun contenu de playlist' not in public_recovery_page.locator('#bulkStatus').inner_text()
     public_recovery_page.locator('[data-bulk-playlist-id=PLEx_gfBRxPGI] [data-bulk-view]').first.click()
-    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=jUI6jGHsnBg'))")
+    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.dataset.videoId==='jUI6jGHsnBg'&&a.getAttribute('href')==='#bulkPlayerStage')")
     public_recovery_page.locator('#playlistBackBtn').click()
     public_recovery_page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     public_recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
-    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=shortvid001'))")
+    public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.dataset.videoId==='shortvid001'&&a.getAttribute('href')==='#bulkPlayerStage')")
     public_recovery_after = public_recovery_page.evaluate('''async () => ({
       lists:JSON.parse(localStorage.getItem('ma-videotheque-playlists-v1')),
       shorts:localStorage.getItem('ma-videotheque-playlist-videos-v1:YS'),
