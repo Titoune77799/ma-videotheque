@@ -47,6 +47,9 @@ with sync_playwright() as p:
     assert page.locator('[data-bulk-playlist-id=PLone] .bulk-playlist-title').inner_text() == 'Voyages'
     page.locator('[data-bulk-playlist-id=PLone] .bulk-playlist-title').click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Voyages' && document.querySelectorAll('#bulkItems li').length===35")
+    assert page.locator('#libraryHomeView').is_hidden()
+    assert page.locator('#bulkDetail').is_visible()
+    assert 'openPlaylist=PLone' in page.url
     mobile_row = page.locator('#bulkItems li').first.evaluate('''li => {
       const link=li.querySelector('.youtube-video-link'),thumb=li.querySelector('.youtube-video-thumb'),title=li.querySelector('.youtube-video-title'),meta=li.querySelector('.bulk-item-meta');
       const image=thumb.getBoundingClientRect(),heading=title.getBoundingClientRect(),details=meta.getBoundingClientRect();
@@ -65,13 +68,21 @@ with sync_playwright() as p:
     page.locator('#bulkNextBtn').click()
     page.wait_for_function("document.querySelector('#bulkItems li')?.textContent.includes('Vidéo 35')")
     assert page.locator('#bulkItems li').count() == 3
+    page.locator('#playlistBackBtn').click()
+    page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     page.locator('[data-bulk-playlist-id=PLtwo] .bulk-card-status').click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Musique' && document.querySelector('#legacyPlaylistItems li')?.textContent.includes('Première chanson')")
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[0].startswith('Première chanson')
     assert page.locator('#legacyPlaylistItems li').all_text_contents()[1].startswith('Deuxième chanson')
+    page.locator('#playlistBackBtn').click()
+    page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     page.locator('[data-bulk-playlist-id=YS] button[data-bulk-view]').first.click()
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && document.querySelector('#legacyPlaylistItems li')?.textContent.includes('Short historique')")
     assert page.locator('#legacyPlaylistItems').get_by_text('Short historique').is_visible()
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && document.querySelector('#libraryHomeView').hidden && !document.querySelector('#bulkDetail').hidden")
+    page.locator('#playlistBackBtn').click()
+    page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     after = page.evaluate('''async()=>({local:{...localStorage}, bulk:await new Promise((resolve,reject)=>{const r=indexedDB.open('ma-videotheque-playlists-bulk-v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction(['playlists','items'],'readonly'),m=tx.objectStore('playlists').getAll(),i=tx.objectStore('items').getAll();tx.oncomplete=()=>{db.close();resolve({meta:m.result,items:i.result})};tx.onerror=()=>reject(tx.error)}})})''')
     assert before == after, 'Simply viewing playlists must not change browser data'
     # WL import/export is still separate and additive.
@@ -281,6 +292,8 @@ with sync_playwright() as p:
     assert recovery_page.locator('#watchLaterPlaylist .playlist-video-item').count() == 185
     recovery_page.locator('[data-bulk-playlist-id=PLking0001] [data-bulk-view]').first.click()
     recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=bulkking001'))")
+    recovery_page.locator('#playlistBackBtn').click()
+    recovery_page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
     recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=shortvid001'))")
     recovery_after = recovery_page.evaluate('''async () => ({
@@ -334,6 +347,8 @@ with sync_playwright() as p:
     assert 'Aucun contenu de playlist' not in public_recovery_page.locator('#bulkStatus').inner_text()
     public_recovery_page.locator('[data-bulk-playlist-id=PLEx_gfBRxPGI] [data-bulk-view]').first.click()
     public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='The King' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=jUI6jGHsnBg'))")
+    public_recovery_page.locator('#playlistBackBtn').click()
+    public_recovery_page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     public_recovery_page.locator('[data-bulk-playlist-id=YS] [data-bulk-view]').first.click()
     public_recovery_page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Shorts enregistrés' && Array.from(document.querySelectorAll('#bulkItems a')).some(a=>a.href.includes('v=shortvid001'))")
     public_recovery_after = public_recovery_page.evaluate('''async () => ({
