@@ -42,6 +42,18 @@ with sync_playwright() as p:
     assert page.locator('#playlistCount').inner_text() == '3 playlists'
     assert page.locator('#playlistGrid .playlist-card').count() == 1
     assert page.locator('#playlistGrid').get_by_text('À voir demain').count() == 1
+    assert page.locator('#watchLaterPlaylist a[target]').count() == 0
+    assert page.locator('#watchLaterPlaylist a[href*="youtube.com"]').count() == 0
+    page.locator('#watchLaterPlaylist .playlist-cover').click()
+    page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='À regarder plus tard' && document.querySelector('#legacyPlaylistItems a.playlist-video-link')?.dataset.videoId==='watchvideo1'")
+    assert page.locator('#bulkDetailArt').evaluate("node => getComputedStyle(node).display!=='none' && node.getBoundingClientRect().width>0")
+    wl_video = page.locator('#legacyPlaylistItems a.playlist-video-link').first
+    assert wl_video.get_attribute('href') == '#bulkPlayerStage' and wl_video.get_attribute('target') is None
+    wl_video.click()
+    page.wait_for_function("window.__cuePlayerConfig?.videoId==='watchvideo1'")
+    assert 'youtube.com' not in page.url and len(context.pages) == 1
+    page.locator('#playlistBackBtn').click()
+    page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
     assert page.locator('#bulkPlaylistGrid [data-bulk-playlist-id]').count() == 3
     assert page.locator('#bulkPlaylistGrid [data-bulk-playlist-id=WL]').count() == 0
     assert page.get_by_text('Afficher la playlist', exact=True).count() == 0
@@ -50,6 +62,8 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#bulkDetailTitle').textContent==='Voyages' && document.querySelectorAll('#bulkItems li').length===35")
     assert page.locator('#libraryHomeView').is_hidden()
     assert page.locator('#bulkDetail').is_visible()
+    assert page.locator('#bulkDetailArt').evaluate("node => getComputedStyle(node).display!=='none' && node.getBoundingClientRect().width>0")
+    assert page.locator('[data-bulk-playlist-id=PLone] a[href*="youtube.com"]').count() == 0
     assert 'openPlaylist=PLone' in page.url
     assert page.locator('#bulkPlayerFrame').count() == 0, 'Opening a playlist must not autoplay or load a video'
     assert page.locator('#bulkPlayerStage').get_by_text('La lecture ne démarre pas automatiquement').is_visible()
@@ -139,6 +153,30 @@ with sync_playwright() as p:
     page.locator('[data-bulk-playlist-id=PLthree] [data-bulk-remove]').click()
     page.wait_for_function("document.querySelectorAll('#bulkPlaylistGrid [data-bulk-playlist-id]').length===3")
     assert page.locator('#playlistGrid').get_by_text('À voir demain').count() == 1
+    page.evaluate('''async () => {
+      await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-db-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction('videos','readwrite');tx.objectStore('videos').put({id:'video-ui-test',url:'https://www.youtube.com/watch?v=mainvideo01',title:'Vidéo de test interne',platform:'youtube',created:Date.now(),thumb:'https://i.ytimg.com/vi/mainvideo01/hqdefault.jpg'});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error)};request.onerror=()=>reject(request.error)});
+    }''')
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_selector('#pairingImportBtn:not([disabled])')
+    page.locator('.tab[data-filter="all"]').click()
+    page.wait_for_selector('#videoGrid [data-play-video="mainvideo01"]')
+    assert page.locator('#videoGrid a[href*="youtube.com"]').count() == 0
+    assert page.locator('#videoGrid .video-card-thumbnail').count() == 1
+    assert page.locator('#videoGrid .video-title-button').inner_text() == 'Vidéo de test interne'
+    main_before = page.evaluate('''async()=>({local:{...localStorage},videos:await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-db-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction('videos','readonly'),get=tx.objectStore('videos').getAll();tx.oncomplete=()=>{db.close();resolve(get.result)};tx.onerror=()=>reject(tx.error)};request.onerror=()=>reject(request.error)})})''')
+    page.locator('#videoGrid .video-title-button').click()
+    page.wait_for_function("window.__cuePlayerConfig?.videoId==='mainvideo01'")
+    assert page.locator('#bulkDetail').is_visible()
+    assert page.locator('#bulkDetail').evaluate("node => node.classList.contains('single-video')")
+    assert page.locator('#bulkDetail .playlist-detail-videos').is_hidden()
+    assert 'youtube.com' not in page.url and len(context.pages) == 1
+    assert page.locator('#bulkDetail a[href*="youtube.com"]').count() == 0
+    main_config = page.evaluate('window.__cuePlayerConfig')
+    assert main_config['playerVars']['autoplay'] == 0 and main_config['playerVars']['controls'] == 1
+    page.locator('#playlistBackBtn').click()
+    page.wait_for_function("!document.querySelector('#libraryHomeView').hidden && document.querySelector('#bulkDetail').hidden")
+    main_after = page.evaluate('''async()=>({local:{...localStorage},videos:await new Promise((resolve,reject)=>{const request=indexedDB.open('ma-videotheque-db-v1',1);request.onsuccess=()=>{const db=request.result,tx=db.transaction('videos','readonly'),get=tx.objectStore('videos').getAll();tx.oncomplete=()=>{db.close();resolve(get.result)};tx.onerror=()=>reject(tx.error)};request.onerror=()=>reject(request.error)})})''')
+    assert main_before == main_after, 'Lire une vidéo ne doit modifier aucune donnée locale'
     assert not errors, errors
     # Legacy WL data without its metadata row must still render from storage without rewriting it.
     wl_context = browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
