@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>Transfert privé des Shorts</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:#0f0f0f;color:#f1f1f1;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{max-width:760px;margin:0 auto;padding:24px 16px}
+    h1{font-size:22px;line-height:1.2;margin:4px 0 12px}
+    p{color:#ccc;margin:8px 0 16px}
+    label{display:block;font-weight:650;margin:16px 0 7px}
+    input{width:100%;min-height:52px;padding:12px;border:1px solid #555;border-radius:10px;background:#181818;color:#fff;font:16px/1.4 ui-monospace,monospace}
+    input:focus{outline:2px solid #3ea6ff;border-color:#3ea6ff}
+    button{min-height:48px;margin-top:12px;padding:10px 18px;border:0;border-radius:24px;background:#ff0033;color:#fff;font-size:16px;font-weight:700}
+    button:disabled{opacity:.6}
+    #status{margin:16px 0;padding:12px 14px;border-radius:10px;background:#272727;color:#fff;font-weight:650}
+    #status[data-state="error"]{background:#6b2630;color:#ffe0e3}
+    #status[data-state="success"]{background:#124d33;color:#d7ffe8}
+    #status[data-state="working"]{background:#4e4115;color:#fff1bd}
+    #receiver{display:block;width:100%;height:78vh;min-height:600px;border:0;background:#0f0f0f;margin-top:16px}
+    #receiver[hidden]{display:none}
+    .privacy{font-size:13px;color:#aaa}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Importer les Shorts enregistrés</h1>
+    <p>Collez ci-dessous le code privé de transfert. Ce parcours n’utilise pas le fragment du lien, qui a été perdu lors de la dernière ouverture.</p>
+    <form id="form">
+      <label for="code">Code privé de transfert</label>
+      <input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="UUID.clé privée" required>
+      <button id="submit" type="submit">Importer dans Shorts enregistrés</button>
+    </form>
+    <p class="privacy">Le code reste dans cette page et est transmis au récepteur uniquement à l’intérieur du navigateur. Il n’est pas ajouté à l’adresse ni envoyé avec la requête qui récupère le paquet chiffré.</p>
+    <div id="status" data-state="idle" role="status" aria-live="polite">Aucun import n’a commencé. Vos données locales ne sont pas modifiées par l’ouverture de cette page.</div>
+    <iframe id="receiver" title="Bibliothèque et récepteur privé des Shorts" referrerpolicy="no-referrer" hidden></iframe>
+  </main>
+  <script>
+  (()=>{
+    const root='/ma-videotheque/';
+    const form=document.getElementById('form'),input=document.getElementById('code'),button=document.getElementById('submit');
+    const status=document.getElementById('status'),frame=document.getElementById('receiver');
+    const tokenPattern=/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.[A-Za-z0-9_-]{43}/i;
+    const setStatus=(state,text)=>{status.dataset.state=state;status.textContent=text};
+    let active=false,ready=false,poll=null,pendingToken='';
+    function checkReceiver(){
+      if(!active||!frame.contentDocument)return;
+      let text='';try{text=frame.contentDocument.querySelector('#playlistStatus')?.innerText||''}catch{}
+      if(/Import de Shorts enregistrés dans .*vidéo\(s\) reçue\(s\)/i.test(text)){
+        clearInterval(poll);setStatus('success',text);button.disabled=true;input.value='';return;
+      }
+      if(/Transfert YS reçu mais non importé|écriture locale impossible|import privé interrompu|impossible d’enregistrer/i.test(text)){
+        clearInterval(poll);setStatus('error',text);button.disabled=false;return;
+      }
+    }
+    window.addEventListener('message',event=>{
+      if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='ys-v14-ready'||!active||ready)return;
+      ready=true;
+      if(!pendingToken){setStatus('error','Code absent ou invalide. Aucun import n’a été lancé.');button.disabled=false;active=false;return}
+      frame.contentWindow.postMessage({type:'ys-v14-transfer',token:pendingToken},location.origin);
+      pendingToken='';input.value='';
+      setStatus('working','Récepteur prêt; paquet privé transmis dans le navigateur. Vérification de l’écriture en cours…');
+      poll=setInterval(checkReceiver,350);
+    });
+    form.addEventListener('submit',event=>{
+      event.preventDefault();if(active)return;
+      const token=input.value.trim().match(tokenPattern)?.[0]||'';
+      if(!token){setStatus('error','Code privé invalide. Aucun import n’a été lancé; les données existantes restent intactes.');return}
+      active=true;ready=false;pendingToken=token;button.disabled=true;
+      setStatus('working','Ouverture du récepteur same-origin… Aucun changement n’est confirmé pour le moment.');
+      frame.hidden=false;frame.src=root+'shorts-import-v14.html';
+      setTimeout(()=>{if(active&&!ready){active=false;pendingToken='';button.disabled=false;setStatus('error','Le récepteur n’a pas répondu. Aucun import n’est confirmé; vos données locales restent intactes.')}},25000);
+    });
+  })();
+  </script>
+</body>
+</html>
