@@ -478,6 +478,33 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
 @media(max-width:800px){.playlist-detail-page{padding:16px 0 48px}.playlist-detail-hero{grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:18px;padding:16px}.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:180px}}
 @media(max-width:560px){.playlist-detail-hero{grid-template-columns:1fr;gap:14px;padding:14px}.playlist-detail-art{width:min(100%,320px)}.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:112px}.playlist-detail-page .bulk-items li.youtube-playlist-item{padding:10px 2px}.playlist-detail-videos-head{align-items:flex-start;flex-direction:column;gap:2px}.playlist-player{padding:10px}.playlist-player-stage{min-height:200px}}
 
+/* Watch-page presentation; playback controls remain the official YouTube iframe controls. */
+.playlist-detail-page{padding-top:18px}
+.playlist-detail-back{margin-bottom:12px}
+.playlist-detail-hero{grid-template-columns:minmax(0,1fr);gap:4px;padding:0 0 14px;border:0;border-bottom:1px solid #303030;border-radius:0;background:transparent}
+.playlist-detail-art{display:none}
+.playlist-detail-kicker{margin-bottom:2px}
+#bulkDetailTitle{margin:0 0 4px;font-size:23px;line-height:1.25}
+#bulkDetailSummary{font-size:13px;line-height:1.5}
+.playlist-player-layout{grid-template-columns:minmax(0,2fr) minmax(300px,.95fr);gap:22px;align-items:start;margin-top:18px}
+.playlist-player{position:sticky;top:82px;min-width:0;padding:0;border:0;border-radius:0;background:transparent}
+.playlist-player-stage{width:100%;min-height:0;aspect-ratio:16/9;border-radius:12px;background:#000;box-shadow:0 8px 32px #0009}
+.playlist-player-stage iframe{height:100%;min-height:0;border-radius:12px}
+.playlist-player-meta{padding:13px 0 0}
+.playlist-player-title{margin:0;font-size:20px;font-weight:700;line-height:1.38;letter-spacing:-.015em;overflow-wrap:anywhere}
+.playlist-detail-videos{position:sticky;top:82px;max-height:calc(100vh - 98px);overflow:auto;margin:0;padding:12px;border:1px solid #303030;border-radius:12px;background:#121212;scrollbar-width:thin}
+.playlist-detail-videos-head{align-items:center;margin:0 0 7px;padding:0 2px 9px;border-bottom:1px solid #303030}
+.playlist-detail-videos-head h2{font-size:15px;font-weight:650}
+.playlist-detail-videos-head span{display:none}
+.playlist-detail-page #bulkItems{max-height:calc(100vh - 220px);overflow:auto;scrollbar-width:thin}
+.playlist-detail-page .bulk-items li.youtube-playlist-item{padding:9px 4px}
+.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:clamp(112px,39%,176px);border-radius:7px}
+.playlist-detail-page .youtube-video-title{font-size:13px;line-height:1.38}
+.playlist-detail-page .bulk-item-meta{font-size:11px}
+.playlist-player-layout .playlist-player-stage p{max-width:520px;font-size:14px}
+@media(max-width:1100px){.playlist-player-layout{grid-template-columns:1fr;gap:22px}.playlist-player,.playlist-detail-videos{position:static;max-height:none}.playlist-detail-page #bulkItems{max-height:460px}}
+@media(max-width:560px){.playlist-detail-page{padding:14px 0 42px}.playlist-detail-hero{padding-bottom:11px}.playlist-player-layout{gap:18px;margin-top:14px}.playlist-player-stage{border-radius:9px}.playlist-player-stage iframe{border-radius:9px}.playlist-player-meta{padding-top:10px}.playlist-player-title{font-size:18px}.playlist-detail-videos{padding:10px}.playlist-detail-page #bulkItems{max-height:420px}.playlist-detail-page .youtube-video-thumb,.playlist-detail-page .youtube-video-placeholder{width:112px}}
+
 </style>
 </head>
 <body>
@@ -570,7 +597,7 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
 </div><section class="bulk-detail playlist-detail-page" id="bulkDetail" hidden aria-labelledby="bulkDetailTitle">
     <button class="btn playlist-detail-back" id="playlistBackBtn" type="button">← Retour aux playlists</button>
     <div class="playlist-detail-hero"><div class="playlist-detail-art" id="bulkDetailArt" aria-hidden="true"></div><div class="playlist-detail-info"><p class="playlist-detail-kicker">Playlist</p><h1 id="bulkDetailTitle"></h1><div id="bulkDetailSummary" class="bulk-copy"></div></div></div>
-    <div class="playlist-player-layout"><section class="playlist-player" aria-labelledby="bulkPlayerHeading"><div class="playlist-player-head"><h2 id="bulkPlayerHeading">Lecteur vidéo</h2><span class="playlist-player-current" id="bulkPlayerTitle" aria-live="polite">Aucune vidéo sélectionnée</span></div><div class="playlist-player-stage" id="bulkPlayerStage" role="region" aria-label="Lecteur vidéo intégré" aria-live="polite"><p>Sélectionne une vidéo dans la liste pour la charger ici. La lecture ne démarre pas automatiquement.</p></div><p id="bulkPlayerStatus" role="status" aria-live="polite" hidden></p></section>
+    <div class="playlist-player-layout"><section class="playlist-player" aria-labelledby="bulkPlayerTitle"><div class="playlist-player-stage" id="bulkPlayerStage" role="region" aria-label="Lecteur vidéo intégré" aria-live="polite"><p>Sélectionne une vidéo dans la liste pour la charger ici. La lecture ne démarre pas automatiquement.</p></div><div class="playlist-player-meta"><h2 class="playlist-player-title" id="bulkPlayerTitle" aria-live="polite">Aucune vidéo sélectionnée</h2></div><p id="bulkPlayerStatus" role="status" aria-live="polite" hidden></p></section>
     <section class="playlist-detail-videos" aria-labelledby="playlistDetailVideosTitle"><div class="playlist-detail-videos-head"><h2 id="playlistDetailVideosTitle">Vidéos</h2><span>Dans l’ordre de la playlist</span></div><ol id="bulkItems" class="bulk-items"></ol><div id="bulkItemsEmpty" class="bulk-empty" hidden></div><div id="legacyPlaylistItems"></div><div class="bulk-pager" id="bulkPager" hidden><button class="btn" id="bulkPrevBtn" type="button">Page précédente</button><button class="btn" id="bulkNextBtn" type="button">Page suivante</button></div></section></div>
   </section></main></div><div class="toast" id="toast" role="status"></div>
 <script src="./fflate.min.js"></script>

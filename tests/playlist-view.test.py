@@ -53,6 +53,8 @@ with sync_playwright() as p:
     assert 'openPlaylist=PLone' in page.url
     assert page.locator('#bulkPlayerFrame').count() == 0, 'Opening a playlist must not autoplay or load a video'
     assert page.locator('#bulkPlayerStage').get_by_text('La lecture ne démarre pas automatiquement').is_visible()
+    assert page.locator('#bulkPlayerTitle').evaluate('node => node.tagName') == 'H2'
+    assert page.locator('#bulkPlayerStage').evaluate("node => Boolean(node.compareDocumentPosition(document.querySelector('#bulkPlayerTitle')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     first_video = page.locator('#bulkItems li').first
     video_control = first_video.locator('a.youtube-video-link')
     page.wait_for_function("document.querySelector('#bulkItems a.youtube-video-link')?.dataset.videoId==='bulkvideo00'")
