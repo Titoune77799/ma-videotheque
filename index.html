@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0f0f0f">
-<script>(()=>{const match=location.pathname.match(/^\/ma-videotheque\/shorts-import-v14-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\.html$/i);if(match){location.replace('/ma-videotheque/shorts-import-v14.html?ys-file='+encodeURIComponent(match[1]+'.'+match[2]))}})();</script>
+<script>window.__v14TransferBootstrap=/^\/ma-videotheque\/shorts-import-v14(?:-r2)?-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.[A-Za-z0-9_-]{43}\.html$/i.test(location.pathname)</script>
+<script>(()=>{const match=location.pathname.match(/^\/ma-videotheque\/shorts-import-v14(?:-r2)?-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})\.html$/i);if(!match)return;const token=match[1]+'.'+match[2];document.open();document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Import privé des Shorts</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0f0f0f}iframe{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;background:#0f0f0f}</style></head><body><iframe id="shorts-import-v14-receiver" title="Import privé des Shorts" referrerpolicy="no-referrer"></iframe></body></html>');document.close();const frame=document.getElementById('shorts-import-v14-receiver');let sent=false;window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==frame.contentWindow)return;if(event.data?.type==='ys-v14-ready'&&!sent){sent=true;frame.contentWindow.postMessage({type:'ys-v14-transfer',token},location.origin);try{history.replaceState(null,'','/ma-videotheque/')}catch{}}});frame.src='/ma-videotheque/shorts-import-v14.html'})();</script>
 <title>Ma vidéothèque — Watchlist</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1020;--panel:#121a2e;--panel2:#18233a;--ink:#f2f5ff;--muted:#a4aec5;--line:#293653;--mint:#7cf0c2;--blue:#8ea7ff;--pink:#ff8bba;--yellow:#f4cf70}
@@ -253,6 +254,7 @@ body{background:#0f0f0f;color:#f1f1f1}
 <script src="./ys-import-core.js"></script>
 <script>
 (()=>{
+  if(window.__v14TransferBootstrap)return;
   const DB='ma-videotheque-db-v1', STORE='videos', PAGE_SIZE=80, BATCH_SIZE=500;
   const PLAYLIST_KEY='ma-videotheque-playlists-v1', PLAYLIST_BATCH_MAX=500, PLAYLIST_STORE_MAX=2500, FRAGMENT_MAX=48000;
   const PLAYLIST_VIDEO_PREFIX='ma-videotheque-playlist-videos-v1:', PLAYLIST_VIDEO_MAX=500;
