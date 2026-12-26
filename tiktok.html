@@ -55,10 +55,21 @@
     .tiktok-video-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;color:var(--muted);font-size:.9rem}
     .tiktok-video-label{color:#fff;font-weight:700}
     .tiktok-player-stage{background:#080808}
-    .tiktok-player-stage iframe{display:block;width:100%;aspect-ratio:9/16;border:0;background:#080808}
+    .tiktok-player-stage iframe{display:block;width:100%;aspect-ratio:9/16;border:0;background:#080808;pointer-events:none}
     .tiktok-embed-placeholder{display:grid;width:100%;aspect-ratio:9/16;border:0;background:radial-gradient(ellipse at 50% 40%,#252525,#070707 72%);color:#fff}
     .tiktok-embed-placeholder{place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center}
     .tiktok-embed-placeholder p{max-width:290px;margin:0;color:#ddd}
+    .tiktok-player-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px 12px;padding:12px 14px}
+    .tiktok-controls-toolbar{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .tiktok-player-controls button{border:1px solid #444;border-radius:999px;background:#282828;color:#f1f1f1;padding:8px 13px;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
+    .tiktok-player-controls button:first-child{background:var(--accent);border-color:var(--accent)}
+    .tiktok-player-controls button[hidden]{display:none}
+    .tiktok-player-controls button:disabled{opacity:.45;cursor:not-allowed}
+    .tiktok-player-controls button:focus-visible,.tiktok-player-seek:focus-visible{outline:2px solid #8ecfff;outline-offset:2px}
+    .tiktok-player-seek{width:100%;min-width:0;accent-color:var(--accent);cursor:pointer}
+    .tiktok-player-seek:disabled{opacity:.45;cursor:not-allowed}
+    .tiktok-player-time{min-width:78px;color:#ddd;font-size:.82rem;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+    .tiktok-player-status{grid-column:1/-1;margin:0;color:var(--muted);font-size:.9rem}
     .tiktok-play-button{border:0;border-radius:999px;background:var(--accent);color:#fff;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}
     .tiktok-video-footer{padding:11px 14px;border-top:1px solid #303030}
     .tiktok-video-footer a{font-weight:700}
@@ -107,7 +118,7 @@
         <div id="ttCollections"></div>
       </div>
       <h2>Entrées importées</h2>
-      <p class="player-privacy-note">Les vidéos se lisent directement dans cette page, dans le lecteur officiel TikTok intégré à chaque carte verticale (dix par page). Appuie sur Lecture dans le lecteur; la vidéo boucle à la fin. Les lecteurs se chargent à mesure du défilement. Chaque liste de collection indique le nombre de vidéos vérifiées importées et le total attendu lorsqu’il est disponible, mais peut rester incomplète.</p>
+    <p class="player-privacy-note">Les vidéos restent dans cette page via le lecteur officiel TikTok, avec des commandes personnalisées : Lecture/Pause, recherche dans la vidéo, son et plein écran. Appuie sur Lecture pour charger une vidéo ; elle boucle à la fin. TikTok peut toutefois rendre temporairement son lecteur indisponible. Chaque liste de collection indique le nombre de vidéos vérifiées importées et le total attendu lorsqu’il est disponible, mais peut rester incomplète.</p>
       <div id="ttGroups"></div>
     </section>
   </main>

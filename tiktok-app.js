@@ -154,8 +154,9 @@
     const url = new URL(`https://www.tiktok.com/player/v1/${videoId}`);
     url.searchParams.set('music_info', '1');
     url.searchParams.set('description', '1');
-    url.searchParams.set('autoplay', '0');
+    url.searchParams.set('autoplay', '1');
     url.searchParams.set('loop', '1');
+    url.searchParams.set('controls', '0');
     return url.href;
   }
 
@@ -557,6 +558,15 @@
   const currentPages = Object.create(null);
   const displayError = message => { status.textContent = message; status.className = 'status error'; };
   const displayOk = message => { status.textContent = message; status.className = 'status ok'; };
+  const playerHandlers = new WeakMap();
+  let activePlayerCleanup = null;
+
+  window.addEventListener('message', event => {
+    if (event.origin !== 'https://www.tiktok.com' || !event.source || !event.data ||
+        event.data['x-tiktok-player'] !== true) return;
+    const handler = playerHandlers.get(event.source);
+    if (handler) handler(event.data);
+  });
 
   function formatDate(value) {
     if (value === '') return 'Date d’origine non renseignée';
@@ -591,15 +601,163 @@
     const date = document.createElement('span'); date.className = 'source-date'; date.textContent = formatDate(row.sourceDate);
     meta.append(label, date);
     const stage = document.createElement('div'); stage.className = 'tiktok-player-stage';
-    const frame = document.createElement('iframe');
-    frame.src = api.buildTikTokEmbedUrl(row.id);
-    frame.title = `Lecteur TikTok — ${group.label}`;
-    frame.loading = 'lazy';
-    frame.referrerPolicy = 'no-referrer';
-    frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; web-share';
-    frame.allowFullscreen = true;
-    stage.append(frame);
-    card.append(meta, stage); item.append(card); list.append(item);
+    const placeholder = document.createElement('div'); placeholder.className = 'tiktok-embed-placeholder';
+    const instruction = document.createElement('p'); instruction.textContent = 'Appuie sur Lecture pour charger cette vidéo dans la vidéothèque.';
+    placeholder.append(instruction); stage.append(placeholder);
+    const controls = document.createElement('div'); controls.className = 'tiktok-player-controls';
+    const toolbar = document.createElement('div'); toolbar.className = 'tiktok-controls-toolbar';
+    const play = document.createElement('button'); play.type = 'button'; play.textContent = 'Lecture';
+    play.setAttribute('aria-label', `Lecture — ${group.label}`);
+    const mute = document.createElement('button'); mute.type = 'button'; mute.textContent = 'Couper le son';
+    mute.setAttribute('aria-label', 'Couper le son'); mute.disabled = true;
+    const fullscreen = document.createElement('button'); fullscreen.type = 'button'; fullscreen.textContent = 'Plein écran';
+    fullscreen.setAttribute('aria-label', 'Plein écran'); fullscreen.disabled = typeof stage.requestFullscreen !== 'function';
+    const reload = document.createElement('button'); reload.type = 'button'; reload.textContent = 'Recharger la vidéo'; reload.hidden = true;
+    const seek = document.createElement('input'); seek.type = 'range'; seek.className = 'tiktok-player-seek';
+    seek.min = '0'; seek.max = '1000'; seek.step = '1'; seek.value = '0'; seek.disabled = true;
+    seek.setAttribute('aria-label', 'Position dans la vidéo');
+    const timeLabel = document.createElement('span'); timeLabel.className = 'tiktok-player-time'; timeLabel.textContent = '0:00 / 0:00';
+    const playerStatus = document.createElement('p'); playerStatus.className = 'tiktok-player-status';
+    playerStatus.setAttribute('role', 'status'); playerStatus.setAttribute('aria-live', 'polite');
+    toolbar.append(play, mute, fullscreen, reload);
+    controls.append(toolbar, seek, timeLabel, playerStatus);
+    let frame = null;
+    let playing = false;
+    let wantPlay = false;
+    let timer = null;
+    let playerReady = false;
+    let duration = 0;
+    let currentTime = 0;
+    let muted = false;
+    let scrubbing = false;
+
+    const send = (type, value) => {
+      if (!frame || !frame.contentWindow) return;
+      const message = { 'x-tiktok-player': true, type };
+      if (value !== undefined) message.value = value;
+      frame.contentWindow.postMessage(message, 'https://www.tiktok.com');
+    };
+    const updatePlay = () => {
+      play.textContent = playing ? 'Pause' : 'Lecture';
+      play.setAttribute('aria-label', `${playing ? 'Pause' : 'Lecture'} — ${group.label}`);
+    };
+    const updateMute = () => {
+      mute.textContent = muted ? 'Activer le son' : 'Couper le son';
+      mute.setAttribute('aria-label', mute.textContent);
+    };
+    const updateControls = () => {
+      mute.disabled = !frame || !playerReady;
+      seek.disabled = !frame || !playerReady || duration <= 0;
+      fullscreen.disabled = !frame || typeof stage.requestFullscreen !== 'function';
+    };
+    const formatTime = seconds => {
+      const total = Math.max(0, Math.floor(seconds));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const remainder = total % 60;
+      return hours > 0
+        ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+        : `${minutes}:${String(remainder).padStart(2, '0')}`;
+    };
+    const updateTimeLabel = () => { timeLabel.textContent = `${formatTime(currentTime)} / ${formatTime(duration)}`; };
+    const updateProgress = (time, length) => {
+      if (!Number.isFinite(time) || !Number.isFinite(length) || length <= 0 || time < 0) return;
+      duration = length;
+      currentTime = Math.min(time, length);
+      if (!scrubbing) seek.value = String(Math.round((currentTime / duration) * 1000));
+      updateTimeLabel(); updateControls();
+    };
+    const unload = (message = 'Lecteur arrêté : un seul lecteur TikTok est conservé à la fois.') => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (frame && frame.contentWindow) playerHandlers.delete(frame.contentWindow);
+      if (frame) { frame.remove(); frame = null; }
+      playing = false; wantPlay = false; playerReady = false; duration = 0; currentTime = 0; muted = false; scrubbing = false;
+      seek.value = '0'; updateTimeLabel(); updatePlay(); updateMute(); updateControls(); reload.hidden = true;
+      stage.replaceChildren(placeholder);
+      playerStatus.textContent = message;
+      if (activePlayerCleanup === unload) activePlayerCleanup = null;
+    };
+    const load = () => {
+      if (activePlayerCleanup) activePlayerCleanup();
+      activePlayerCleanup = unload;
+      playing = false; wantPlay = true; playerReady = false; duration = 0; currentTime = 0; muted = false; scrubbing = false;
+      seek.value = '0'; updateTimeLabel(); updatePlay(); updateMute(); updateControls(); reload.hidden = true;
+      playerStatus.textContent = 'Chargement de la vidéo…';
+      frame = document.createElement('iframe');
+      frame.title = `Lecteur TikTok — ${group.label}`;
+      frame.referrerPolicy = 'origin';
+      frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.setAttribute('inert', '');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.tabIndex = -1;
+      frame.src = api.buildTikTokEmbedUrl(row.id);
+      stage.replaceChildren(frame);
+      const loadedFrame = frame;
+      playerHandlers.set(frame.contentWindow, data => {
+        if (frame !== loadedFrame || !frame.isConnected) return;
+        if (data.type === 'onPlayerReady') {
+          playerReady = true; updateControls();
+          if (wantPlay) send('play');
+        }
+        if (data.type === 'onStateChange' && data.value === 1) {
+          clearTimeout(timer); playing = true; wantPlay = false; reload.hidden = true;
+          playerStatus.textContent = 'Lecture en cours dans la vidéothèque.'; updatePlay();
+        } else if (data.type === 'onStateChange' && data.value === 2) {
+          playing = false; wantPlay = false; playerStatus.textContent = 'Vidéo en pause.'; updatePlay();
+        } else if (data.type === 'onStateChange' && data.value === 3) {
+          playing = false; playerStatus.textContent = 'Mise en mémoire tampon…'; updatePlay();
+        } else if (data.type === 'onStateChange' && data.value === 0) {
+          playing = false; wantPlay = false; playerStatus.textContent = 'Vidéo terminée.'; updatePlay();
+        } else if (data.type === 'onCurrentTime' && data.value && typeof data.value === 'object') {
+          updateProgress(data.value.currentTime, data.value.duration);
+        } else if (data.type === 'onMute' && typeof data.value === 'boolean') {
+          muted = data.value; updateMute();
+        } else if (data.type === 'onPlayerError') {
+          clearTimeout(timer); playing = false; wantPlay = false; playerReady = false; reload.hidden = false; updateControls();
+          const code = data.value && data.value.errorCode;
+          playerStatus.textContent = code === 2005
+            ? 'TikTok limite temporairement les lectures. Réessaie plus tard.'
+            : code === 3002
+              ? 'La lecture automatique a été bloquée. Appuie sur Lecture.'
+              : 'TikTok ne peut pas lire cette vidéo. Tu peux réessayer.';
+          updatePlay();
+        }
+      });
+      timer = setTimeout(() => {
+        if (frame === loadedFrame && frame.isConnected && !playing) {
+          reload.hidden = false;
+          playerStatus.textContent = 'La vidéo ne démarre pas ? Appuie de nouveau sur Lecture ou recharge-la.';
+        }
+      }, 12000);
+    };
+    seek.addEventListener('input', () => {
+      if (duration <= 0) return;
+      scrubbing = true;
+      currentTime = (Number(seek.value) / 1000) * duration;
+      updateTimeLabel();
+    });
+    seek.addEventListener('change', () => {
+      if (duration <= 0 || !playerReady) return;
+      currentTime = (Number(seek.value) / 1000) * duration;
+      send('seekTo', currentTime);
+      scrubbing = false; updateTimeLabel();
+    });
+    mute.addEventListener('click', () => {
+      if (playerReady) send(muted ? 'unMute' : 'mute');
+    });
+    fullscreen.addEventListener('click', async () => {
+      try { await stage.requestFullscreen(); }
+      catch { playerStatus.textContent = 'Le plein écran n’est pas disponible sur cet appareil.'; }
+    });
+    play.addEventListener('click', () => {
+      if (!frame) { load(); return; }
+      if (!playerReady) { wantPlay = !wantPlay; return; }
+      wantPlay = !playing;
+      send(playing ? 'pause' : 'play');
+    });
+    reload.addEventListener('click', load);
+    card.append(meta, stage, controls); item.append(card); list.append(item);
   }
 
   async function refreshGroup(group, section) {
@@ -621,6 +779,7 @@
       elements.pageText.textContent = `Page ${effectivePage} sur ${pages}`;
       elements.prev.disabled = effectivePage <= 1;
       elements.next.disabled = effectivePage >= pages;
+      if (activePlayerCleanup) activePlayerCleanup('Lecture arrêtée, car la liste a changé.');
       elements.list.replaceChildren();
       for (const row of rows) addVideoRow(elements.list, row, group);
     } catch { elements.total.textContent = 'Lecture indisponible'; }
