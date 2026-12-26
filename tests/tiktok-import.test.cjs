@@ -64,6 +64,13 @@ test('les URLs vidéo exigent le bon hôte et le chemin /share/video/ numérique
   ]) assert.throws(() => app.parseTikTokUrl(url, 'video'));
 });
 
+test('construit uniquement une URL du lecteur officiel TikTok pour un identifiant numérique', () => {
+  assert.equal(app.buildTikTokEmbedUrl('1234567890123456789'), 'https://www.tiktok.com/player/v1/1234567890123456789?music_info=1&description=1');
+  for (const id of ['', '../123', '12?x=1', 'a123', '1'.repeat(31)]) {
+    assert.throws(() => app.buildTikTokEmbedUrl(id), /Identifiant vidéo TikTok invalide/);
+  }
+});
+
 test('les liens de sons et effets exigent exactement m.tiktok.com et quatre segments sûrs', () => {
   assert.equal(app.parseTikTokUrl(resourceUrl('sound-1'), 'resource').id, '/a/b/c/sound-1');
   for (const url of [
@@ -107,8 +114,13 @@ test('les noms sans contenu sont acceptés et le libellé impose explicitement l
   const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
   assert.match(html, /L’archive fournit les noms, mais pas le contenu des collections/);
+  assert.match(html, /TikTok reçoit une requête pour la vidéo choisie/);
   assert.match(js, /Contenu non fourni dans l’archive/);
   assert.match(js, /name\.textContent\s*=\s*collection\.name/);
+  assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
+  assert.match(js, /play\.addEventListener\('click'/);
+  assert.match(js, /frame\.referrerPolicy\s*=\s*'no-referrer'/);
+  assert.match(js, /group\.kind === 'video' \? 10 : PAGE_SIZE/);
   assert.doesNotMatch(js, /innerHTML\s*=/);
 });
 

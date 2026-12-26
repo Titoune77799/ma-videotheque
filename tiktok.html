@@ -48,6 +48,20 @@
     .group-total{font-size:.9rem;color:var(--muted);margin:0 0 8px}
     .item-list{list-style-position:inside;padding:0;margin:0;max-height:520px;overflow:auto}
     .item-list li{padding:9px 2px;border-top:1px solid #303030;overflow-wrap:anywhere}
+    .video-feed{list-style:none;max-height:none;overflow:visible;display:grid;gap:18px;padding:0}
+    .video-feed li{padding:0;border:0;overflow:visible}
+    .tiktok-video-card{width:min(100%,460px);margin-inline:auto;background:#101010;border:1px solid #303030;border-radius:14px;overflow:hidden}
+    .tiktok-video-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;color:var(--muted);font-size:.9rem}
+    .tiktok-video-label{color:#fff;font-weight:700}
+    .tiktok-player-stage{background:#080808}
+    .tiktok-player-stage iframe{display:block;width:100%;aspect-ratio:9/16;border:0;background:#080808}
+    .tiktok-embed-placeholder{display:grid;width:100%;aspect-ratio:9/16;border:0;background:radial-gradient(ellipse at 50% 40%,#252525,#070707 72%);color:#fff}
+    .tiktok-embed-placeholder{place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center}
+    .tiktok-embed-placeholder p{max-width:290px;margin:0;color:#ddd}
+    .tiktok-play-button{border:0;border-radius:999px;background:var(--accent);color:#fff;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}
+    .tiktok-video-footer{padding:11px 14px;border-top:1px solid #303030}
+    .tiktok-video-footer a{font-weight:700}
+    .player-privacy-note{margin:8px 0 18px;color:var(--muted);font-size:.9rem}
     .source-date{display:block;color:var(--muted);font-size:.86rem;margin-bottom:3px}
     a{color:#8ecfff;text-underline-offset:3px}
     .pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
@@ -87,6 +101,7 @@
         <div id="ttCollections"></div>
       </div>
       <h2>Entrées importées</h2>
+      <p class="player-privacy-note">Les vidéos s’ouvrent dans le lecteur officiel TikTok uniquement après ton appui. À ce moment-là, TikTok reçoit une requête pour la vidéo choisie.</p>
       <div id="ttGroups"></div>
     </section>
   </main>

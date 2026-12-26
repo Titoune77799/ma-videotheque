@@ -113,6 +113,14 @@
     return { id: url.pathname, link: value };
   }
 
+  function buildTikTokEmbedUrl(videoId) {
+    if (typeof videoId !== 'string' || !/^\d{1,30}$/.test(videoId)) throw new Error('Identifiant vidéo TikTok invalide.');
+    const url = new URL(`https://www.tiktok.com/player/v1/${videoId}`);
+    url.searchParams.set('music_info', '1');
+    url.searchParams.set('description', '1');
+    return url.href;
+  }
+
   function readList(section, listName, label, allowedSectionKeys) {
     const sectionValue = section[sectionName(label)];
     if (!isPlainObject(sectionValue) || !Array.isArray(sectionValue[listName]) ||
@@ -440,7 +448,7 @@
   return Object.freeze({
     DB_NAME, DB_VERSION, MAX_TRANSFER_BYTES, MAX_DECOMPRESSED_BYTES, MAX_ROWS_PER_LIST,
     GROUPS, COLLECTION_SECTION, COLLECTION_LIST,
-    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, normalizePayload, planIngest, decryptEnvelope,
+    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, buildTikTokEmbedUrl, normalizePayload, planIngest, decryptEnvelope,
     fetchEnvelope, openDatabase, openExistingDatabase, ingest, countGroup, readPage, readCollections,
   });
 });
@@ -473,6 +481,7 @@
     const heading = document.createElement('h2'); heading.textContent = group.label;
     const total = document.createElement('p'); total.className = 'group-total'; total.textContent = 'Chargement…';
     const list = document.createElement('ol'); list.className = 'item-list'; list.setAttribute('aria-label', group.label);
+    if (group.kind === 'video') list.classList.add('video-feed');
     const controls = document.createElement('div'); controls.className = 'pagination';
     const prev = document.createElement('button'); prev.type = 'button'; prev.textContent = 'Précédent';
     const pageText = document.createElement('span'); pageText.setAttribute('aria-live', 'polite'); pageText.textContent = 'Page 1';
@@ -485,11 +494,31 @@
     return section;
   }
 
-  function addVideoRow(list, row) {
+  function addVideoRow(list, row, group) {
     const item = document.createElement('li');
+    const card = document.createElement('article'); card.className = 'tiktok-video-card';
+    const meta = document.createElement('div'); meta.className = 'tiktok-video-meta';
+    const label = document.createElement('span'); label.className = 'tiktok-video-label'; label.textContent = group.label;
     const date = document.createElement('span'); date.className = 'source-date'; date.textContent = formatDate(row.sourceDate);
-    const link = document.createElement('a'); link.href = row.link; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow'; link.textContent = 'Ouvrir sur TikTok';
-    item.append(date, link); list.append(item);
+    meta.append(label, date);
+    const stage = document.createElement('div'); stage.className = 'tiktok-player-stage';
+    const placeholder = document.createElement('div'); placeholder.className = 'tiktok-embed-placeholder';
+    const prompt = document.createElement('p'); prompt.textContent = 'Le lecteur TikTok officiel affichera cette vidéo ici.';
+    const play = document.createElement('button'); play.type = 'button'; play.className = 'tiktok-play-button'; play.textContent = 'Lire la vidéo';
+    play.addEventListener('click', () => {
+      const frame = document.createElement('iframe');
+      frame.src = api.buildTikTokEmbedUrl(row.id);
+      frame.title = `Lecteur TikTok — ${group.label}`;
+      frame.loading = 'lazy';
+      frame.referrerPolicy = 'no-referrer';
+      frame.allow = 'fullscreen; picture-in-picture; encrypted-media; web-share';
+      frame.allowFullscreen = true;
+      stage.replaceChildren(frame);
+    }, { once: true });
+    placeholder.append(prompt, play); stage.append(placeholder);
+    const footer = document.createElement('div'); footer.className = 'tiktok-video-footer';
+    const link = document.createElement('a'); link.href = row.link; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow'; link.textContent = 'Ouvrir le post sur TikTok';
+    footer.append(link); card.append(meta, stage, footer); item.append(card); list.append(item);
   }
 
   async function refreshGroup(group, section) {
@@ -497,16 +526,17 @@
     const page = currentPages[group.type];
     try {
       const total = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
-      const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      const pageSize = group.kind === 'video' ? 10 : PAGE_SIZE;
+      const pages = Math.max(1, Math.ceil(total / pageSize));
       if (page > pages) currentPages[group.type] = pages;
       const effectivePage = currentPages[group.type];
-      const rows = await api.readPage(window.__ttDb, group.type, effectivePage, PAGE_SIZE, IDBKeyRange);
+      const rows = await api.readPage(window.__ttDb, group.type, effectivePage, pageSize, IDBKeyRange);
       elements.total.textContent = `${total.toLocaleString('fr-FR')} entrée${total > 1 ? 's' : ''}`;
       elements.pageText.textContent = `Page ${effectivePage} sur ${pages}`;
       elements.prev.disabled = effectivePage <= 1;
       elements.next.disabled = effectivePage >= pages;
       elements.list.replaceChildren();
-      for (const row of rows) addVideoRow(elements.list, row);
+      for (const row of rows) addVideoRow(elements.list, row, group);
     } catch { elements.total.textContent = 'Lecture indisponible'; }
   }
 
