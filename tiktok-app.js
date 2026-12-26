@@ -154,7 +154,7 @@
     const url = new URL(`https://www.tiktok.com/player/v1/${videoId}`);
     url.searchParams.set('music_info', '1');
     url.searchParams.set('description', '1');
-    url.searchParams.set('autoplay', '1');
+    url.searchParams.set('autoplay', '0');
     url.searchParams.set('loop', '1');
     return url.href;
   }
@@ -591,23 +591,15 @@
     const date = document.createElement('span'); date.className = 'source-date'; date.textContent = formatDate(row.sourceDate);
     meta.append(label, date);
     const stage = document.createElement('div'); stage.className = 'tiktok-player-stage';
-    const placeholder = document.createElement('div'); placeholder.className = 'tiktok-embed-placeholder';
-    const prompt = document.createElement('p'); prompt.textContent = 'Le lecteur TikTok officiel affichera cette vidéo ici.';
-    const play = document.createElement('button'); play.type = 'button'; play.className = 'tiktok-play-button'; play.textContent = 'Lire la vidéo';
-    play.addEventListener('click', () => {
-      const frame = document.createElement('iframe');
-      frame.src = api.buildTikTokEmbedUrl(row.id);
-      frame.title = `Lecteur TikTok — ${group.label}`;
-      frame.loading = 'lazy';
-      frame.referrerPolicy = 'no-referrer';
-      frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; web-share';
-      frame.allowFullscreen = true;
-      stage.replaceChildren(frame);
-    }, { once: true });
-    placeholder.append(prompt, play); stage.append(placeholder);
-    const footer = document.createElement('div'); footer.className = 'tiktok-video-footer';
-    const link = document.createElement('a'); link.href = row.link; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow'; link.textContent = 'Ouvrir le post sur TikTok';
-    footer.append(link); card.append(meta, stage, footer); item.append(card); list.append(item);
+    const frame = document.createElement('iframe');
+    frame.src = api.buildTikTokEmbedUrl(row.id);
+    frame.title = `Lecteur TikTok — ${group.label}`;
+    frame.loading = 'lazy';
+    frame.referrerPolicy = 'no-referrer';
+    frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; web-share';
+    frame.allowFullscreen = true;
+    stage.append(frame);
+    card.append(meta, stage); item.append(card); list.append(item);
   }
 
   async function refreshGroup(group, section) {

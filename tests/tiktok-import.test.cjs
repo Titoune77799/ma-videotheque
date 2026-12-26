@@ -107,7 +107,7 @@ test('les URLs vidéo exigent le bon hôte et le chemin /share/video/ numérique
 });
 
 test('construit uniquement une URL du lecteur officiel TikTok pour un identifiant numérique', () => {
-  assert.equal(app.buildTikTokEmbedUrl('1234567890123456789'), 'https://www.tiktok.com/player/v1/1234567890123456789?music_info=1&description=1&autoplay=1&loop=1');
+  assert.equal(app.buildTikTokEmbedUrl('1234567890123456789'), 'https://www.tiktok.com/player/v1/1234567890123456789?music_info=1&description=1&autoplay=0&loop=1');
   for (const id of ['', '../123', '12?x=1', 'a123', '1'.repeat(31)]) {
     assert.throws(() => app.buildTikTokEmbedUrl(id), /Identifiant vidéo TikTok invalide/);
   }
@@ -173,11 +173,15 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
   const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
   assert.match(html, /noms seuls ou des membres vérifiés/);
   assert.match(html, /liste peut néanmoins être incomplète/);
+  assert.match(html, /se lisent directement dans cette page/);
   assert.match(js, /collection:\$\{collection\.name\}/);
   assert.match(js, /group\.isCollection/);
   assert.match(js, /group\.kind === 'video' \? 10 : PAGE_SIZE/);
   assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
+  assert.match(js, /frame\.loading\s*=\s*'lazy'/);
+  assert.match(js, /stage\.append\(frame\)/);
   assert.match(js, /frame\.allow\s*=\s*'autoplay; fullscreen; picture-in-picture; encrypted-media; web-share'/);
+  assert.doesNotMatch(js, /Ouvrir le post sur TikTok/);
 });
 
 test('les noms sans contenu sont acceptés et le libellé impose explicitement l’absence de contenu', () => {
@@ -186,11 +190,12 @@ test('les noms sans contenu sont acceptés et le libellé impose explicitement l
   const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
   assert.match(html, /noms seuls ou des membres vérifiés/);
-  assert.match(html, /TikTok reçoit alors une requête pour la vidéo choisie/);
+  assert.match(html, /se lisent directement dans cette page/);
   assert.match(js, /Contenu non fourni dans l’archive/);
   assert.match(js, /name\.textContent\s*=\s*collection\.name/);
   assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
-  assert.match(js, /play\.addEventListener\('click'/);
+  assert.match(js, /stage\.append\(frame\)/);
+  assert.doesNotMatch(js, /play\.addEventListener\('click'/);
   assert.match(js, /frame\.referrerPolicy\s*=\s*'no-referrer'/);
   assert.match(js, /group\.kind === 'video' \? 10 : PAGE_SIZE/);
   assert.doesNotMatch(js, /innerHTML\s*=/);
