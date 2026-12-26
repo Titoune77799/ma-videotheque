@@ -155,7 +155,7 @@
     url.searchParams.set('music_info', '1');
     url.searchParams.set('description', '1');
     url.searchParams.set('autoplay', '1');
-    url.searchParams.set('loop', '1');
+    url.searchParams.set('loop', '0');
     url.searchParams.set('controls', '0');
     return url.href;
   }
@@ -513,17 +513,16 @@
   function readPage(db, type, page, pageSize, idbKeyRange) {
     const tx = dbTransaction(db, [DB_STORES.items], 'readonly');
     const index = tx.objectStore(DB_STORES.items).index('byTypeOrder');
-    const range = rangeForType(type, idbKeyRange);
+    const offset = (page - 1) * pageSize;
+    // TikTok entries are add-only and receive a dense per-type order; this indexed seek avoids rescanning prior pages.
+    const range = idbKeyRange.bound([type, offset], [type, Number.MAX_SAFE_INTEGER]);
     return new Promise((resolve, reject) => {
       const rows = [];
       const request = index.openCursor(range);
-      let skipped = 0;
-      const offset = (page - 1) * pageSize;
       request.onerror = () => reject(request.error || new Error('Lecture de la base TikTok impossible.'));
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor || rows.length >= pageSize) { resolve(rows); return; }
-        if (skipped < offset) { skipped++; cursor.continue(); return; }
         rows.push(cursor.value);
         cursor.continue();
       };
@@ -560,6 +559,70 @@
   const displayOk = message => { status.textContent = message; status.className = 'status ok'; };
   const playerHandlers = new WeakMap();
   let activePlayerCleanup = null;
+  let videoFeedGroups = [];
+  let continuousFeed = null;
+  let feedSequence = 0;
+  let preferredMuted = true;
+  const FEED_BLOCKED_KEY = 'tiktok-autoplay-blocked-2005';
+
+  function isContinuousFeedBlocked() {
+    try { return sessionStorage.getItem(FEED_BLOCKED_KEY) === '1'; }
+    catch { return false; }
+  }
+
+  function setContinuousFeedBlocked(blocked) {
+    try {
+      if (blocked) sessionStorage.setItem(FEED_BLOCKED_KEY, '1');
+      else sessionStorage.removeItem(FEED_BLOCKED_KEY);
+    } catch {}
+  }
+
+  function stopContinuousFeed() {
+    feedSequence++;
+    continuousFeed = null;
+  }
+
+  function startContinuousFeed(groupType, rowIndex, userInitiated = false) {
+    if (userInitiated) setContinuousFeedBlocked(false);
+    const groupIndex = videoFeedGroups.findIndex(entry => entry.group.type === groupType);
+    if (groupIndex < 0) { stopContinuousFeed(); return null; }
+    const entry = videoFeedGroups[groupIndex];
+    const token = ++feedSequence;
+    continuousFeed = {
+      token, groupIndex,
+      rowIndex: ((Math.trunc(rowIndex) % entry.total) + entry.total) % entry.total,
+      advancing: false,
+    };
+    return token;
+  }
+
+  async function advanceContinuousFeed(token) {
+    const feed = continuousFeed;
+    if (!feed || feed.token !== token || feed.advancing) return;
+    feed.advancing = true;
+    try {
+      const current = videoFeedGroups[feed.groupIndex];
+      let groupIndex = feed.groupIndex;
+      let rowIndex = feed.rowIndex + 1;
+      if (rowIndex >= current.total) { groupIndex = (groupIndex + 1) % videoFeedGroups.length; rowIndex = 0; }
+      const next = videoFeedGroups[groupIndex];
+      feed.groupIndex = groupIndex;
+      feed.rowIndex = rowIndex;
+      const targetPage = Math.floor(rowIndex / next.pageSize) + 1;
+      if (currentPages[next.group.type] !== targetPage) {
+        currentPages[next.group.type] = targetPage;
+        await refreshGroup(next.group, next.section, { preserveFeed: true });
+      }
+      if (continuousFeed !== feed) return;
+      const item = next.section._elements.list.children[rowIndex % next.pageSize];
+      if (!item || typeof item._startPlayback !== 'function') throw new Error('Vidéo suivante indisponible.');
+      item._startPlayback(true);
+    } catch {
+      if (continuousFeed === feed) stopContinuousFeed();
+    } finally {
+      if (continuousFeed === feed) feed.advancing = false;
+    }
+  }
 
   window.addEventListener('message', event => {
     if (event.origin !== 'https://www.tiktok.com' || !event.source || !event.data ||
@@ -577,6 +640,7 @@
     const section = document.createElement('section');
     section.className = 'group-card';
     section.dataset.group = group.type;
+    section._group = group;
     const heading = document.createElement('h2'); heading.textContent = group.label;
     const total = document.createElement('p'); total.className = 'group-total'; total.textContent = 'Chargement…';
     const list = document.createElement('ol'); list.className = 'item-list'; list.setAttribute('aria-label', group.label);
@@ -587,14 +651,15 @@
     const next = document.createElement('button'); next.type = 'button'; next.textContent = 'Suivant';
     controls.append(prev, pageText, next); section.append(heading, total, list, controls); targetRoot.append(section);
     currentPages[group.type] = 1;
-    prev.addEventListener('click', () => { if (currentPages[group.type] > 1) { currentPages[group.type]--; refreshGroup(group, section); } });
-    next.addEventListener('click', () => { currentPages[group.type]++; refreshGroup(group, section); });
+    prev.addEventListener('click', () => { if (currentPages[group.type] > 1) { stopContinuousFeed(); currentPages[group.type]--; refreshGroup(group, section); } });
+    next.addEventListener('click', () => { stopContinuousFeed(); currentPages[group.type]++; refreshGroup(group, section); });
     section._elements = { total, list, prev, next, pageText };
     return section;
   }
 
-  function addVideoRow(list, row, group) {
+  function addVideoRow(list, row, group, section, absoluteIndex) {
     const item = document.createElement('li');
+    item.dataset.feedIndex = String(absoluteIndex);
     const card = document.createElement('article'); card.className = 'tiktok-video-card';
     const meta = document.createElement('div'); meta.className = 'tiktok-video-meta';
     const label = document.createElement('span'); label.className = 'tiktok-video-label'; label.textContent = group.label;
@@ -646,6 +711,7 @@
       mute.setAttribute('aria-label', mute.textContent);
     };
     const updateControls = () => {
+      play.disabled = !!frame && !playerReady;
       mute.disabled = !frame || !playerReady;
       seek.disabled = !frame || !playerReady || duration <= 0;
       fullscreen.disabled = !frame || typeof stage.requestFullscreen !== 'function';
@@ -671,7 +737,7 @@
       if (timer) { clearTimeout(timer); timer = null; }
       if (frame && frame.contentWindow) playerHandlers.delete(frame.contentWindow);
       if (frame) { frame.remove(); frame = null; }
-      playing = false; wantPlay = false; playerReady = false; duration = 0; currentTime = 0; muted = false; scrubbing = false;
+      playing = false; wantPlay = false; playerReady = false; duration = 0; currentTime = 0; muted = preferredMuted; scrubbing = false;
       seek.value = '0'; updateTimeLabel(); updatePlay(); updateMute(); updateControls(); reload.hidden = true;
       stage.replaceChildren(placeholder);
       playerStatus.textContent = message;
@@ -680,10 +746,11 @@
     const load = () => {
       if (activePlayerCleanup) activePlayerCleanup();
       activePlayerCleanup = unload;
-      playing = false; wantPlay = true; playerReady = false; duration = 0; currentTime = 0; muted = false; scrubbing = false;
+      playing = false; wantPlay = true; playerReady = false; duration = 0; currentTime = 0; muted = preferredMuted; scrubbing = false;
       seek.value = '0'; updateTimeLabel(); updatePlay(); updateMute(); updateControls(); reload.hidden = true;
       playerStatus.textContent = 'Chargement de la vidéo…';
       frame = document.createElement('iframe');
+      play.disabled = true;
       frame.title = `Lecteur TikTok — ${group.label}`;
       frame.referrerPolicy = 'origin';
       frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
@@ -697,37 +764,47 @@
       playerHandlers.set(frame.contentWindow, data => {
         if (frame !== loadedFrame || !frame.isConnected) return;
         if (data.type === 'onPlayerReady') {
-          playerReady = true; updateControls();
-          if (wantPlay) send('play');
+          playerReady = true; updateControls(); updateMute();
+          if (wantPlay) { send(preferredMuted ? 'mute' : 'unMute'); send('play'); }
         }
         if (data.type === 'onStateChange' && data.value === 1) {
           clearTimeout(timer); playing = true; wantPlay = false; reload.hidden = true;
-          playerStatus.textContent = 'Lecture en cours dans la vidéothèque.'; updatePlay();
+          playerStatus.textContent = 'Lecture en cours dans la vidéothèque — enchaînement automatique activé.'; updatePlay();
         } else if (data.type === 'onStateChange' && data.value === 2) {
           playing = false; wantPlay = false; playerStatus.textContent = 'Vidéo en pause.'; updatePlay();
         } else if (data.type === 'onStateChange' && data.value === 3) {
           playing = false; playerStatus.textContent = 'Mise en mémoire tampon…'; updatePlay();
         } else if (data.type === 'onStateChange' && data.value === 0) {
-          playing = false; wantPlay = false; playerStatus.textContent = 'Vidéo terminée.'; updatePlay();
+          clearTimeout(timer); playing = false; wantPlay = false; updatePlay();
+          if (continuousFeed && videoFeedGroups[continuousFeed.groupIndex]?.group.type === group.type && continuousFeed.rowIndex === absoluteIndex) {
+            playerStatus.textContent = 'Vidéo terminée — lancement automatique de la suivante…';
+            void advanceContinuousFeed(continuousFeed.token);
+          } else playerStatus.textContent = 'Vidéo terminée.';
         } else if (data.type === 'onCurrentTime' && data.value && typeof data.value === 'object') {
           updateProgress(data.value.currentTime, data.value.duration);
         } else if (data.type === 'onMute' && typeof data.value === 'boolean') {
-          muted = data.value; updateMute();
+          muted = data.value; preferredMuted = muted; updateMute();
         } else if (data.type === 'onPlayerError') {
-          clearTimeout(timer); playing = false; wantPlay = false; playerReady = false; reload.hidden = false; updateControls();
+          clearTimeout(timer); playing = false; wantPlay = false;
           const code = data.value && data.value.errorCode;
-          playerStatus.textContent = code === 2005
-            ? 'TikTok limite temporairement les lectures. Réessaie plus tard.'
-            : code === 3002
-              ? 'La lecture automatique a été bloquée. Appuie sur Lecture.'
-              : 'TikTok ne peut pas lire cette vidéo. Tu peux réessayer.';
+          if (code === 3002) {
+            playerReady = true; reload.hidden = true; updateControls();
+            playerStatus.textContent = 'Le navigateur a bloqué le démarrage automatique. Appuie une fois sur Lecture pour lancer le fil.';
+          } else {
+            stopContinuousFeed();
+            if (code === 2005) setContinuousFeedBlocked(true);
+            playerReady = false; reload.hidden = false; updateControls();
+            playerStatus.textContent = code === 2005
+              ? 'TikTok limite temporairement les lectures. Le fil s’arrête sans nouvel essai automatique.'
+              : 'TikTok ne peut pas lire cette vidéo. Tu peux réessayer manuellement.';
+          }
           updatePlay();
         }
       });
       timer = setTimeout(() => {
         if (frame === loadedFrame && frame.isConnected && !playing) {
           reload.hidden = false;
-          playerStatus.textContent = 'La vidéo ne démarre pas ? Appuie de nouveau sur Lecture ou recharge-la.';
+          playerStatus.textContent = 'Si le navigateur bloque l’autoplay, appuie sur Lecture une fois ou recharge la vidéo.';
         }
       }, 12000);
     };
@@ -751,21 +828,28 @@
       catch { playerStatus.textContent = 'Le plein écran n’est pas disponible sur cet appareil.'; }
     });
     play.addEventListener('click', () => {
-      if (!frame) { load(); return; }
+      if (!frame) { item._startPlayback(false); return; }
       if (!playerReady) { wantPlay = !wantPlay; return; }
       wantPlay = !playing;
       send(playing ? 'pause' : 'play');
     });
-    reload.addEventListener('click', load);
+    item._startPlayback = fromFeed => {
+      if (!fromFeed) startContinuousFeed(group.type, absoluteIndex, true);
+      load();
+      stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    reload.addEventListener('click', () => item._startPlayback(false));
     card.append(meta, stage, controls); item.append(card); list.append(item);
   }
 
-  async function refreshGroup(group, section) {
+  async function refreshGroup(group, section, options = {}) {
     const elements = section._elements;
     const page = currentPages[group.type];
+    if (!options.preserveFeed) stopContinuousFeed();
     try {
       const total = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
       const pageSize = group.kind === 'video' ? 10 : PAGE_SIZE;
+      section._total = total; section._pageSize = pageSize;
       const pages = Math.max(1, Math.ceil(total / pageSize));
       if (page > pages) currentPages[group.type] = pages;
       const effectivePage = currentPages[group.type];
@@ -781,7 +865,7 @@
       elements.next.disabled = effectivePage >= pages;
       if (activePlayerCleanup) activePlayerCleanup('Lecture arrêtée, car la liste a changé.');
       elements.list.replaceChildren();
-      for (const row of rows) addVideoRow(elements.list, row, group);
+      for (let index = 0; index < rows.length; index++) addVideoRow(elements.list, rows[index], group, section, (effectivePage - 1) * pageSize + index);
     } catch { elements.total.textContent = 'Lecture indisponible'; }
   }
 
@@ -835,8 +919,30 @@
     await Promise.all(verifiedSections.map(([group, section]) => refreshGroup(group, section)));
   }
 
+  async function prepareAndStartVideoFeed() {
+    videoFeedGroups = [];
+    const blocked = isContinuousFeedBlocked();
+    const sections = [...groupsRoot.querySelectorAll('.group-card'), ...collectionRoot.querySelectorAll('.group-card')];
+    for (const section of sections) {
+      const group = section._group;
+      if (!group || group.kind !== 'video') continue;
+      const total = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
+      if (total > 0) videoFeedGroups.push({ group, section, total, pageSize: 10 });
+    }
+    if (!videoFeedGroups.length || blocked) return;
+    const first = videoFeedGroups[0];
+    currentPages[first.group.type] = 1;
+    if (!first.section._elements.list.children.length) await refreshGroup(first.group, first.section, { preserveFeed: true });
+    const firstItem = first.section._elements.list.children[0];
+    if (!firstItem || typeof firstItem._startPlayback !== 'function') return;
+    startContinuousFeed(first.group.type, 0);
+    firstItem._startPlayback(true);
+  }
+
   async function renderDatabase(db) {
     window.__ttDb = db;
+    stopContinuousFeed();
+    for (const group of api.GROUPS) currentPages[group.type] = 1;
     groupsRoot.replaceChildren();
     const sections = new Map();
     for (const group of api.GROUPS) sections.set(group.type, buildGroupCard(group));
@@ -844,6 +950,7 @@
     await renderCollections(await api.readCollections(db));
     $('#ttLibrary').hidden = false;
     document.documentElement.classList.add('tt-has-library');
+    await prepareAndStartVideoFeed();
   }
 
   function readBootstrapTransfer() {
