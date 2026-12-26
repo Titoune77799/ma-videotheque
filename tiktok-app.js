@@ -684,6 +684,7 @@
     await Promise.all(api.GROUPS.map(group => refreshGroup(group, sections.get(group.type))));
     await renderCollections(await api.readCollections(db));
     $('#ttLibrary').hidden = false;
+    document.documentElement.classList.add('tt-has-library');
   }
 
   function readBootstrapTransfer() {

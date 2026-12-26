@@ -522,6 +522,12 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
   #playlistGrid .playlist-video-meta{display:block;padding:4px 0 0 calc(var(--saved-thumb-width) + 10px);white-space:normal}
 }
 
+  .tiktok-main-view[hidden]{display:none!important}
+  .tiktok-main-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0 0 12px;padding:18px 20px;border:1px solid #272727;border-radius:12px;background:#181818}
+  .tiktok-main-heading h2{margin:0 0 4px;font-size:22px}
+  .tiktok-main-heading p{margin:0;color:#aaa;font-size:13px}
+  .tiktok-main-frame{display:block;width:100%;height:calc(100vh - 210px);min-height:560px;border:1px solid #303030;border-radius:12px;background:#0f0f0f}
+  @media(max-width:800px){.tiktok-main-heading{padding:14px;align-items:flex-start}.tiktok-main-heading h2{font-size:18px}.tiktok-main-frame{height:calc(100vh - 200px);min-height:540px}}
 </style>
 </head>
 <body>
@@ -546,6 +552,7 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
       <a class="sidebar-link" href="#playlistLibraryTitle"><span class="nav-icon" aria-hidden="true">▤</span><span>Playlists</span></a>
       <a class="sidebar-link" href="#watchLaterTitle"><span class="nav-icon" aria-hidden="true">◷</span><span>À regarder plus tard</span></a>
       <a class="sidebar-link" href="#libraryTitle"><span class="nav-icon" aria-hidden="true">♡</span><span>Vidéos « J’aime »</span></a>
+      <a class="sidebar-link" href="#tiktokLibraryView"><span class="nav-icon" aria-hidden="true">♪</span><span>TikTok</span></a>
     </div>
     <div class="sidebar-divider nav-extra"></div>
     <div class="nav-group-title nav-extra">Explorer</div>
@@ -570,7 +577,7 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
   </nav></aside>
 <main class="wrap"><div id="libraryHomeView">
   <section class="hero" id="homeStart"><div><h2>Toutes tes vidéos,<br>au même endroit.</h2><p>Garde les liens de tes vidéos YouTube aimées et de tes favoris TikTok dans une bibliothèque facile à retrouver.</p></div><div class="counter"><strong id="totalCount">0</strong><span>vidéos enregistrées</span></div></section>
-  <nav class="library-shortcuts" aria-label="Accès rapide à la bibliothèque"><a href="#libraryTitle">Vidéos « J’aime »</a><a href="#saved-playlist-shorts">Shorts enregistrés</a><a href="#playlistLibraryTitle">Playlists</a><a href="#watchLaterExportBtn">À regarder plus tard</a><a href="./tiktok.html">TikTok</a></nav>
+  <nav class="library-shortcuts" aria-label="Accès rapide à la bibliothèque"><a href="#libraryTitle">Vidéos « J’aime »</a><a href="#saved-playlist-shorts">Shorts enregistrés</a><a href="#playlistLibraryTitle">Playlists</a><a href="#watchLaterExportBtn">À regarder plus tard</a><a href="#tiktokLibraryView">TikTok</a></nav>
   <aside class="notice"><span aria-hidden="true">ⓘ</span><div><b>À savoir :</b> Les vidéos sont enregistrées dans le stockage de ce navigateur, sur cet appareil. L’export JSON principal n’inclut pas la liste « À regarder plus tard » ; utilise l’export WL séparé pour cette liste.</div></aside>
   <section class="library" aria-labelledby="libraryTitle"><div class="card-title"><h3 id="libraryTitle">Ma collection</h3><span id="shownCount">0 vidéo</span></div><details class="yt-help"><summary>À propos du relevé « J’aime »</summary><p class="oauth-copy">Le relevé affiche les vidéos renvoyées par YouTube, avec titre, miniature et date disponible. Elles sont classées du plus ancien au plus récent selon leur position dans la playlist ; les positions inconnues suivent. La date indiquée peut être celle de publication ou de création si YouTube ne fournit pas la date d’ajout. Masquer une vidéo ne change pas son statut sur YouTube.</p></details><aside class="notice" id="snapshotNotice" role="status">Synchronisation nécessaire : les anciennes vidéos sont conservées dans « Tout ».</aside><nav class="filters" aria-label="Filtrer les vidéos"><button class="tab active" data-filter="youtube-verified" aria-pressed="true">J’aime — dernier relevé</button><button class="tab" data-filter="all" aria-pressed="false">Tout (archives incluses)</button><button class="tab" data-filter="youtube" aria-pressed="false">YouTube — archives incluses</button><button class="tab" data-filter="tiktok" aria-pressed="false">TikTok favorites</button><button class="tab" data-filter="hidden" aria-pressed="false">Masquées ici</button><button class="tab" data-filter="long" aria-pressed="false">Longues vidéos (≥ 1 h)</button></nav><section id="categoryTools" class="category-tools" aria-label="Filtre par catégorie" hidden><p class="category-heading">Catégories — uniquement le dernier relevé « J’aime »</p><div class="category-tabs" role="group" aria-label="Filtrer par catégorie"><button class="category-tab active" type="button" data-category-filter="all" aria-pressed="true">Tous</button><button class="category-tab" type="button" data-category-filter="Super-héros" aria-pressed="false">Super-héros</button><button class="category-tab" type="button" data-category-filter="Jeux vidéo" aria-pressed="false">Jeux vidéo</button><button class="category-tab" type="button" data-category-filter="Films" aria-pressed="false">Films</button><button class="category-tab" type="button" data-category-filter="Technologie" aria-pressed="false">Technologie</button><button class="category-tab" type="button" data-category-filter="À classer" aria-pressed="false">À classer</button><button class="category-tab" type="button" id="durationTagFilter" aria-pressed="false" aria-label="Filtrer par tag Longues vidéos, au moins 1 heure">＋ Longues vidéos (≥ 1 h)</button></div><p class="category-disclaimer">Les catégories proposées sont des suggestions fondées uniquement sur les mots et expressions du titre, jamais sur les miniatures. En cas de doute, la suggestion est « À classer » ; tu peux corriger chaque vidéo.</p></section><details class="yt-details"><summary>Filtres et outils de durée vidéo</summary><section id="durationTools" class="category-tools" aria-label="Filtre et récupération des durées"><p class="category-heading">Durée réelle YouTube — filtre indépendant des catégories</p><p class="category-disclaimer">« Longues vidéos » inclut uniquement les vidéos YouTube dont contentDetails.duration vaut au moins 60 minutes (3 600 secondes). Une durée absente, P0D ou égale à zéro reste inconnue, jamais courte ni longue. La récupération ne synchronise pas les J’aime et ne supprime ni ne remplace aucune vidéo.</p><div class="duration-stats" id="durationStats" aria-live="polite">Durées YouTube : 0 connue · 0 inconnue.</div><div class="duration-actions"><button class="btn primary" id="durationFetchBtn" type="button">Récupérer les durées inconnues via l’API YouTube</button><button class="btn duration-stop" id="durationStopBtn" type="button" hidden>Interrompre (garder les lots reçus)</button></div><progress class="duration-progress" id="durationProgress" max="100" value="0" hidden aria-label="Progression de récupération des durées"></progress><div class="duration-status" id="durationStatus" role="status" aria-live="polite"></div></section></details><div id="categoryStorageStatus" class="category-storage-status" role="status" aria-live="polite"></div><div id="videoGrid" class="video-grid"></div><div id="emptyState" class="empty"><div class="emoji">✦</div><b>Ta collection commence ici</b><span>Ajoute un lien ci-dessus pour enregistrer ta première vidéo.</span></div><div class="more-row" id="moreRow" hidden><button class="btn" id="moreBtn" type="button">Afficher les vidéos suivantes</button></div></section>
   <section class="oauth-card" aria-labelledby="youtubeImportTitle">
@@ -610,7 +617,12 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
     <div id="bulkPlaylistGrid" class="bulk-grid"></div><div id="bulkPlaylistEmpty" class="bulk-empty" hidden>Aucune playlist enregistrée sur cet appareil.</div>
   </section>
   <p class="footer-note">Les données restent dans ce navigateur jusqu’à leur suppression ou à l’effacement du stockage. L’export JSON principal n’inclut pas les vidéos WL ; elles ont un export séparé. <a href="/ma-videotheque/privacy.html">Politique de confidentialité</a></p>
-</div><section class="bulk-detail playlist-detail-page" id="bulkDetail" hidden aria-labelledby="bulkDetailTitle">
+</div>
+<section class="tiktok-main-view" id="tiktokLibraryView" hidden aria-labelledby="tiktokMainTitle">
+  <div class="tiktok-main-heading"><div><h2 id="tiktokMainTitle">TikTok — J’aime, favoris et collections</h2><p>Rubriques TikTok séparées des vidéos, J’aime et playlists YouTube.</p></div><button class="btn" id="tiktokViewBackBtn" type="button">← Retour à la vidéothèque</button></div>
+  <div id="tiktokFrameMount"></div>
+</section>
+<section class="bulk-detail playlist-detail-page" id="bulkDetail" hidden aria-labelledby="bulkDetailTitle">
     <button class="btn playlist-detail-back" id="playlistBackBtn" type="button">← Retour aux playlists</button>
     <div class="playlist-detail-hero"><div class="playlist-detail-art" id="bulkDetailArt" aria-hidden="true"></div><div class="playlist-detail-info"><p class="playlist-detail-kicker">Playlist</p><h1 id="bulkDetailTitle"></h1><div id="bulkDetailSummary" class="bulk-copy"></div></div></div>
     <div class="playlist-player-layout"><section class="playlist-player" aria-labelledby="bulkPlayerTitle"><div class="playlist-player-stage" id="bulkPlayerStage" role="region" aria-label="Lecteur vidéo intégré" aria-live="polite"><p>Sélectionne une vidéo dans la liste pour la charger ici. La lecture ne démarre pas automatiquement.</p></div><div class="playlist-player-meta"><h2 class="playlist-player-title" id="bulkPlayerTitle" aria-live="polite">Aucune vidéo sélectionnée</h2></div><p id="bulkPlayerStatus" role="status" aria-live="polite" hidden></p></section>
@@ -1541,6 +1553,66 @@ body{background:var(--yt-bg);color:var(--yt-text);letter-spacing:.005em}
   document.addEventListener('click',event=>{const button=event.target.closest('[data-play-video]');if(button){event.preventDefault();openStandaloneVideo(button.dataset.playVideo||'',button.dataset.videoTitle||'Vidéo YouTube');return}const link=event.target.closest(linkSelector);if(link){event.preventDefault();const videoId=link.dataset.videoId||'',videoTitle=link.dataset.videoTitle||link.textContent.trim()||'Vidéo YouTube';if(detail.contains(link))loadVideo(videoId,videoTitle,link);else openStandaloneVideo(videoId,videoTitle);return}if(event.target.closest('#playlistBackBtn, [data-bulk-view]'))clearPlayer()});
   document.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Spacebar'){const link=event.target.closest(linkSelector);if(link){event.preventDefault();link.click()}}});
   window.addEventListener('popstate',event=>{const watch=event.state?.cueWatchVideo;if(watch)openStandaloneVideo(watch.id,watch.title,false);else clearPlayer()});
+})();
+</script>
+<script>
+(()=>{
+  const home=document.getElementById('libraryHomeView');
+  const detail=document.getElementById('bulkDetail');
+  const view=document.getElementById('tiktokLibraryView');
+  const mount=document.getElementById('tiktokFrameMount');
+  const back=document.getElementById('tiktokViewBackBtn');
+  if(!home||!detail||!view||!mount||!back)return;
+  const route='#tiktokLibraryView';
+  const libraryTitle=document.title;
+  const navLinks=[...document.querySelectorAll('.sidebar-link[href^="#"]')];
+  let returnState=null;
+  function setCurrentNav(){
+    navLinks.forEach(link=>link.removeAttribute('aria-current'));
+    const active=navLinks.find(link=>link.getAttribute('href')===location.hash)||navLinks.find(link=>link.getAttribute('href')==='#homeStart');
+    active?.setAttribute('aria-current','page');
+  }
+  function openTikTok(){
+    if(view.hidden)returnState={homeHidden:home.hidden,detailHidden:detail.hidden,title:document.title};
+    home.hidden=true;
+    detail.hidden=true;
+    view.hidden=false;
+    if(!mount.firstElementChild){
+      const frame=document.createElement('iframe');
+      frame.className='tiktok-main-frame';frame.id='tiktokLibraryFrame';
+      frame.title='J’aime, favoris et collections TikTok';frame.loading='lazy';frame.referrerPolicy='no-referrer';
+      frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media; web-share';frame.allowFullscreen=true;
+      frame.src='./tiktok.html?embedded=1';mount.append(frame);
+    }
+    document.title='TikTok — Ma vidéothèque';
+    setCurrentNav();
+    window.scrollTo({top:0,behavior:'auto'});
+  }
+  function closeTikTok(goHome=false){
+    view.hidden=true;
+    mount.replaceChildren();
+    if(goHome||!returnState){home.hidden=false;detail.hidden=true;document.title=libraryTitle}
+    else{home.hidden=returnState.homeHidden;detail.hidden=returnState.detailHidden;document.title=returnState.title}
+    returnState=null;
+    setCurrentNav();
+    window.scrollTo({top:0,behavior:'auto'});
+  }
+  function syncRoute(){
+    if(location.hash===route)openTikTok();
+    else if(!view.hidden)closeTikTok(false);
+    else setCurrentNav();
+  }
+  back.addEventListener('click',()=>{
+    closeTikTok(true);
+    if(location.hash===route)history.replaceState(history.state,'',location.pathname+location.search+'#homeStart');
+    setCurrentNav();
+  });
+  document.addEventListener('click',event=>{
+    const anchor=event.target.closest('a[href^="#"]');
+    if(!view.hidden&&anchor&&anchor.getAttribute('href')!==route)closeTikTok(true);
+  });
+  window.addEventListener('hashchange',syncRoute);
+  syncRoute();
 })();
 </script>
 </body>

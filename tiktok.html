@@ -8,6 +8,7 @@
   <title>Archive TikTok — Ma vidéothèque</title>
   <script>
     (() => {
+      if (new URLSearchParams(location.search).get('embedded') === '1') document.documentElement.dataset.embedded = 'true';
       const rawHash = location.hash;
       let values = [];
       try {
@@ -71,6 +72,11 @@
     .collection-list li{padding:10px 12px;background:#111;border:1px solid #303030;border-radius:8px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     .collection-list span{color:var(--muted)}
     @media(max-width:720px){body{padding:14px}#ttGroups{grid-template-columns:1fr}.panel{padding:15px}header{padding-bottom:14px}.group-card{padding:14px}}
+    html[data-embedded="true"] body{max-width:none;padding:10px}
+    html[data-embedded="true"] header{display:none}
+    html[data-embedded="true"] main{padding-top:0}
+    html[data-embedded="true"].tt-has-library #ttTransferPanel{display:none}
+    html[data-embedded="true"] #ttLibrary>.panel:first-child{border:0;padding:0;background:transparent}
   </style>
 </head>
 <body>
@@ -79,7 +85,7 @@
     <p>Import local et consultation sur cet appareil. Les catégories et les vidéos vérifiées de chaque collection restent séparées des données de la vidéothèque YouTube.</p>
   </header>
   <main>
-    <section class="panel" aria-labelledby="ttImportTitle">
+    <section id="ttTransferPanel" class="panel" aria-labelledby="ttImportTitle">
       <h2 id="ttImportTitle">Transfert privé</h2>
       <p id="ttStatus" class="status" role="status" aria-live="polite">Préparation du transfert…</p>
       <p id="ttDetails" class="detail">Le code du lien est retiré de la barre d’adresse avant le chargement des modules de la page.</p>
