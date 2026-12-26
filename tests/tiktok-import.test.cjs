@@ -1,0 +1,220 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto').webcrypto;
+const fflate = require('../fflate.min.js');
+const app = require('../tiktok-app.js');
+
+const videoUrl = id => `https://www.tiktokv.com/share/video/${id}/`;
+const resourceUrl = id => `https://m.tiktok.com/a/b/c/${id}`;
+const samplePayload = (overrides = {}) => ({
+  version: 1,
+  likesAndFavorites: {
+    'Like List': { ItemFavoriteList: [{ date: '2024-01-02', link: videoUrl('1001') }] },
+    'Favorite Videos': { FavoriteVideoList: [{ Date: '2024-01-03', Link: videoUrl('2002') }] },
+    'Favorite Sounds': { FavoriteSoundList: [{ Date: '2024-01-04', Link: resourceUrl('sound-1') }] },
+    'Favorite Effects': { FavoriteEffectsList: [{ Date: '2024-01-05', EffectLink: resourceUrl('effect-1') }] },
+    'Favorite Collection': { FavoriteCollectionList: [{ Date: '2024-01-06', FavoriteCollection: 'Collection <literal> & name' }] },
+    Collection: {},
+    ...overrides,
+  },
+});
+
+const localKey = (type, id) => `${type}\\u0000${id}`;
+
+test('normalise les quatre listes depuis la forme exportée et conserve dates, événement et noms littéraux', () => {
+  const value = samplePayload();
+  const normalized = app.normalizePayload(value);
+  assert.deepEqual(normalized.rows.map(row => row.type), ['video-like', 'video-favorite', 'sound-favorite', 'effect-favorite']);
+  assert.equal(normalized.rows[0].sourceDate, '2024-01-02');
+  assert.equal(normalized.rows[0].link, videoUrl('1001'));
+  assert.deepEqual(normalized.collections, [{ id: 'Collection <literal> & name', name: 'Collection <literal> & name', sourceDate: '2024-01-06' }]);
+  assert.equal(normalized.stats['video-like'].originals, 1);
+});
+
+test('valide le schéma entier et refuse données incomplètes ou champs inconnus avant toute ingestion', () => {
+  assert.throws(() => app.normalizePayload({ version: 2, likesAndFavorites: {} }), /Format TikTok invalide/);
+  assert.throws(() => app.normalizePayload({ version: 1, likesAndFavorites: { ...samplePayload().likesAndFavorites, 'Like List': {} } }), /J’aime vidéo/);
+  const badRow = samplePayload();
+  badRow.likesAndFavorites['Favorite Effects'].FavoriteEffectsList[0].extra = 'not allowed';
+  assert.throws(() => app.normalizePayload(badRow), /validation stricte/);
+  const missingCollectionNames = samplePayload();
+  delete missingCollectionNames.likesAndFavorites['Favorite Collection'];
+  assert.throws(() => app.normalizePayload(missingCollectionNames), /noms de collections/);
+  const unexpectedContents = samplePayload({ Collection: { Content: [] } });
+  assert.throws(() => app.normalizePayload(unexpectedContents), /contenu des collections/);
+});
+
+test('les URLs vidéo exigent le bon hôte et le chemin /share/video/ numérique exact', () => {
+  assert.equal(app.parseTikTokUrl(videoUrl('123456'), 'video').id, '123456');
+  for (const url of [
+    'https://tiktokv.com/share/video/123456/',
+    'https://www.tiktokv.com.evil.example/share/video/123456/',
+    'https://evil.example/share/video/123456/',
+    'http://www.tiktokv.com/share/video/123456/',
+    'https://www.tiktokv.com/share/video/abc/',
+    'https://www.tiktokv.com/share/video/123456',
+    'https://www.tiktokv.com:443/share/video/123456/',
+    'https://user@www.tiktokv.com/share/video/123456/',
+    'https://www.tiktokv.com/share/video/123456/?next=https://evil.example/',
+    'https://www.tiktokv.com/share/video/123456/#elsewhere',
+  ]) assert.throws(() => app.parseTikTokUrl(url, 'video'));
+});
+
+test('les liens de sons et effets exigent exactement m.tiktok.com et quatre segments sûrs', () => {
+  assert.equal(app.parseTikTokUrl(resourceUrl('sound-1'), 'resource').id, '/a/b/c/sound-1');
+  for (const url of [
+    'https://m.tiktok.com.evil.example/a/b/c/d/',
+    'https://evil.example/a/b/c/d/',
+    'http://m.tiktok.com/a/b/c/d/',
+    'https://m.tiktok.com/a/b/c/',
+    'https://m.tiktok.com/a/b/c/d/',
+    'https://m.tiktok.com/a/b/c/d?next=evil',
+    'https://m.tiktok.com/a/b/c/%2F/',
+    'https://m.tiktok.com/a/b/c/d/#x',
+  ]) assert.throws(() => app.parseTikTokUrl(url, 'resource'));
+});
+
+test('la fusion déduplique par type + ID, compte les entrées d’origine et ne remplace rien', () => {
+  const payload = samplePayload();
+  const list = payload.likesAndFavorites['Favorite Videos'].FavoriteVideoList;
+  list.push({ Date: '2024-02-03', Link: videoUrl('2002') });
+  list.push({ Date: '2024-02-04', Link: videoUrl('3003') });
+  const normalized = app.normalizePayload(payload);
+  assert.equal(normalized.stats['video-favorite'].originals, 3);
+  assert.equal(normalized.stats['video-favorite'].duplicatesInSource, 1);
+  const first = app.planIngest([localKey('video-favorite', '2002')], ['Collection <literal> & name'], normalized);
+  assert.equal(first.stats.groups['video-favorite'].originals, 3);
+  assert.equal(first.stats.groups['video-favorite'].added, 1);
+  assert.equal(first.stats.groups['video-favorite'].duplicates, 2);
+  assert.equal(first.itemsToAdd.find(row => row.type === 'video-favorite').id, '3003');
+  assert.equal(first.collectionsToAdd.length, 0);
+  const second = app.planIngest(
+    [localKey('video-favorite', '2002'), ...first.itemsToAdd.map(row => row.key)],
+    ['Collection <literal> & name'], normalized,
+  );
+  assert.equal(second.stats.groups['video-favorite'].added, 0);
+  assert.equal(second.stats.groups['video-favorite'].duplicates, 3);
+  assert.equal(second.itemsToAdd.length, 0);
+});
+
+test('les noms sans contenu sont acceptés et le libellé impose explicitement l’absence de contenu', () => {
+  const normalized = app.normalizePayload(samplePayload());
+  assert.equal(normalized.collections.length, 1);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
+  assert.match(html, /L’archive fournit les noms, mais pas le contenu des collections/);
+  assert.match(js, /Contenu non fourni dans l’archive/);
+  assert.match(js, /name\.textContent\s*=\s*collection\.name/);
+  assert.doesNotMatch(js, /innerHTML\s*=/);
+});
+
+test('le lien est retiré avant les scripts locaux et le code collé reste masqué, sans envoi à un serveur', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
+  const scrub = html.indexOf('history.replaceState');
+  const appScript = html.indexOf('<script src="./tiktok-app.js"');
+  assert.ok(scrub > 0 && appScript > scrub);
+  assert.match(html, /type="password"[^>]*autocomplete="off"/);
+  const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
+  assert.match(js, /input\.value\s*=\s*''/);
+  assert.match(js, /credentials:\s*'omit'.*redirect:\s*'error'/);
+  assert.match(js, /mode:\s*'cors'/);
+  assert.match(js, /referrerPolicy:\s*'no-referrer'/);
+  assert.doesNotMatch(js, /localStorage|sessionStorage|watchLater|youtube|BULK_ITEMS/i);
+  assert.match(js, /const DB_NAME = 'ma-videotheque-tiktok-v1'/);
+  const flowStart = js.indexOf('async function importWithTransfer');
+  const fetchAt = js.indexOf('api.fetchEnvelope', flowStart);
+  const validateAt = js.indexOf('api.normalizePayload', flowStart);
+  const openAt = js.indexOf('api.openDatabase', flowStart);
+  assert.ok(flowStart >= 0 && fetchAt < validateAt && validateAt < openAt);
+  assert.match(js, /tx\.onabort\s*=\s*\(\)\s*=>\s*reject/);
+  assert.doesNotMatch(js, /\.put\(/);
+});
+
+test('un nouveau fragment tt est retiré et un second transfert concurrent est ignoré', () => {
+  const key = Buffer.alloc(32, 9).toString('base64url');
+  const code = `123e4567-e89b-12d3-a456-426614174000.${key}`;
+  const location = { hash: `#tt=${encodeURIComponent(code)}`, pathname: '/ma-videotheque/tiktok.html', search: '?view=archive' };
+  let replacement;
+  const history = { replaceState: (...args) => { replacement = args; location.hash = ''; } };
+  let busy = false;
+  const imports = [];
+  const launch = transfer => { imports.push(transfer.uuid); busy = true; };
+  assert.equal(app.processHashTransfer(location, history, () => busy, launch), 'started');
+  assert.equal(location.hash, '');
+  assert.deepEqual(replacement, [null, '', '/ma-videotheque/tiktok.html?view=archive']);
+  assert.deepEqual(imports, ['123e4567-e89b-12d3-a456-426614174000']);
+  location.hash = `#tt=${encodeURIComponent(`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.${key}`)}`;
+  assert.equal(app.processHashTransfer(location, history, () => busy, launch), 'ignored');
+  assert.equal(location.hash, '');
+  assert.equal(imports.length, 1);
+  const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
+  assert.match(js, /addEventListener\('hashchange'/);
+  assert.match(js, /processHashTransfer\(location, history, \(\) => busy, importWithTransfer\)/);
+});
+
+test('une page sans transfert peut détecter une base déjà existante sans en créer une', async () => {
+  let opened = false;
+  const emptyRegistry = { databases: async () => [], open: () => { opened = true; throw new Error('must not open'); } };
+  assert.equal(await app.openExistingDatabase(emptyRegistry), null);
+  assert.equal(opened, false);
+});
+
+test('reconnaît le format UUID.clé de 32 octets et refuse une clé tronquée', () => {
+  const key = Buffer.alloc(32, 7).toString('base64url');
+  const valid = `123e4567-e89b-12d3-a456-426614174000.${key}`;
+  const parsed = app.parseTransferFragment(valid);
+  assert.equal(parsed.uuid, '123e4567-e89b-12d3-a456-426614174000');
+  assert.equal(parsed.key.byteLength, 32);
+  assert.throws(() => app.parseTransferFragment(`${valid.slice(0, -1)}`), /Lien de transfert invalide/);
+});
+
+test('déchiffre localement un conteneur AES-GCM gzip synthétique', async () => {
+  const payload = samplePayload();
+  const compressed = fflate.gzipSync(new TextEncoder().encode(JSON.stringify(payload)));
+  const rawKey = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, compressed));
+  const b64 = bytes => Buffer.from(bytes).toString('base64url');
+  const result = await app.decryptEnvelope({ version: 1, iv: b64(iv), ciphertext: b64(ciphertext) }, rawKey, crypto, fflate);
+  assert.deepEqual(result, payload);
+  await assert.rejects(app.decryptEnvelope({ version: 1, iv: b64(iv), ciphertext: b64(ciphertext) }, new Uint8Array(32), crypto, fflate), /Déchiffrement impossible/);
+});
+
+test('la récupération vise uniquement le relais allowlisté et ne transmet jamais le code UUID.clé', async () => {
+  const uuid = '123e4567-e89b-12d3-a456-426614174000';
+  const key = Buffer.alloc(32, 5).toString('base64url');
+  const code = `${uuid}.${key}`;
+  const relayOrigin = 'https://8765-ion0oazlbxbz7vr21dwfk-a63b52b1.us7.manus.computer';
+  await assert.rejects(app.fetchEnvelope('../evil', async () => { throw new Error('must not fetch'); }), /Identifiant de transfert invalide/);
+  let request;
+  const payload = JSON.stringify({ version: 1, iv: 'AA', ciphertext: 'AA' });
+  const responseUrl = `${relayOrigin}/tiktok-transfer/${uuid}.json`;
+  const envelope = await app.fetchEnvelope(uuid, async (url, options) => {
+    request = { url, options };
+    return { ok: true, url: responseUrl, headers: new Headers({ 'content-length': String(Buffer.byteLength(payload)) }), body: null,
+      arrayBuffer: async () => new TextEncoder().encode(payload).buffer };
+  });
+  assert.deepEqual(envelope, JSON.parse(payload));
+  assert.equal(request.url, responseUrl);
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.mode, 'cors');
+  assert.equal(request.options.credentials, 'omit');
+  assert.equal(request.options.redirect, 'error');
+  assert.equal(request.options.referrerPolicy, 'no-referrer');
+  assert.equal(request.options.cache, 'no-store');
+  assert.equal(JSON.stringify(request).includes(code), false);
+  assert.equal(new URL(request.url).origin, relayOrigin);
+  assert.equal(new URL(request.url).pathname, `/tiktok-transfer/${uuid}.json`);
+  await assert.rejects(app.fetchEnvelope(uuid, async (url, options) => ({
+    ok: true, url: 'https://evil.example/tiktok-transfer/other.json', headers: new Headers(), body: null,
+  })), /changé d’adresse/);
+  await assert.rejects(app.fetchEnvelope(uuid, async (url, options) => {
+    request = { url, options };
+    return { ok: false, url, headers: new Headers(), body: null };
+  }), /introuvable/);
+});

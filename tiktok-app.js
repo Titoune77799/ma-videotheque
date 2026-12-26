@@ -1,0 +1,654 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.TikTokArchiveApp = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const DB_NAME = 'ma-videotheque-tiktok-v1';
+  const DB_VERSION = 1;
+  const RELAY_ORIGIN = 'https://8765-ion0oazlbxbz7vr21dwfk-a63b52b1.us7.manus.computer';
+  const MAX_TRANSFER_BYTES = 64 * 1024 * 1024;
+  const MAX_DECOMPRESSED_BYTES = 160 * 1024 * 1024;
+  const MAX_ROWS_PER_LIST = 200000;
+  const DB_STORES = Object.freeze({ items: 'items', collections: 'collections' });
+  const GROUPS = Object.freeze([
+    Object.freeze({ type: 'video-like', label: 'J’aime vidéo', section: 'Like List', list: 'ItemFavoriteList', date: 'date', link: 'link', kind: 'video' }),
+    Object.freeze({ type: 'video-favorite', label: 'Favoris vidéo', section: 'Favorite Videos', list: 'FavoriteVideoList', date: 'Date', link: 'Link', kind: 'video' }),
+    Object.freeze({ type: 'sound-favorite', label: 'Sons favoris', section: 'Favorite Sounds', list: 'FavoriteSoundList', date: 'Date', link: 'Link', kind: 'resource' }),
+    Object.freeze({ type: 'effect-favorite', label: 'Effets favoris', section: 'Favorite Effects', list: 'FavoriteEffectsList', date: 'Date', link: 'EffectLink', kind: 'resource' }),
+  ]);
+  const COLLECTION_SECTION = 'Favorite Collection';
+  const COLLECTION_LIST = 'FavoriteCollectionList';
+  const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+  const hasExactKeys = (value, required, optional = []) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    required.every(key => Object.prototype.hasOwnProperty.call(value, key)) &&
+    Object.keys(value).every(key => required.includes(key) || optional.includes(key));
+  const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+  function decodeBase64(value, label, allowStandard = true) {
+    if (typeof value !== 'string' || value.length === 0 || value.length > MAX_TRANSFER_BYTES * 2) {
+      throw new Error(`${label} absent ou trop volumineux.`);
+    }
+    const alphabet = allowStandard ? /^[A-Za-z0-9+/_-]+={0,2}$/ : /^[A-Za-z0-9_-]+$/;
+    if (!alphabet.test(value) || value.length % 4 === 1 || /=/.test(value.slice(0, -2))) {
+      throw new Error(`${label} invalide.`);
+    }
+    const unpadded = value.replace(/=+$/, '');
+    const normalized = unpadded.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+    let binary;
+    try { binary = atob(padded); } catch { throw new Error(`${label} invalide.`); }
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function parseTransferFragment(value) {
+    if (typeof value !== 'string' || value.length > 256) throw new Error('Lien de transfert invalide.');
+    const match = /^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/i.exec(value);
+    if (!match) throw new Error('Lien de transfert invalide.');
+    const key = decodeBase64(match[2], 'Clé du lien', false);
+    if (key.length !== 32) throw new Error('Clé du lien invalide.');
+    return { uuid: match[1].toLowerCase(), key };
+  }
+
+  function scrubTransferFragment(locationObject, historyObject) {
+    let values = [];
+    try {
+      const rawHash = locationObject.hash;
+      if (typeof rawHash === 'string' && rawHash.startsWith('#')) values = new URLSearchParams(rawHash.slice(1)).getAll('tt');
+    } catch {}
+    try { historyObject.replaceState(null, '', locationObject.pathname + locationObject.search); }
+    catch { return { values: [], error: true }; }
+    return { values, error: false };
+  }
+
+  function processHashTransfer(locationObject, historyObject, isBusy, importTransfer) {
+    const fragment = scrubTransferFragment(locationObject, historyObject);
+    if (fragment.error) return 'scrub-error';
+    if (isBusy() || fragment.values.length === 0) return 'ignored';
+    if (fragment.values.length !== 1) return 'ambiguous';
+    let transfer;
+    try { transfer = parseTransferFragment(fragment.values[0]); }
+    catch { return 'invalid'; }
+    importTransfer(transfer);
+    return 'started';
+  }
+
+  function safeSourceDate(value) {
+    if (typeof value === 'string') return value.length <= 128 && !CONTROL.test(value);
+    return typeof value === 'number' && Number.isFinite(value) && Number.isSafeInteger(value);
+  }
+
+  function parseTikTokUrl(value, kind) {
+    if (typeof value !== 'string' || value.length > 2048 || value.trim() !== value || /[\\\u0000-\u0020\u007f]/.test(value)) {
+      throw new Error('Lien TikTok invalide.');
+    }
+    let url;
+    try { url = new URL(value); } catch { throw new Error('Lien TikTok invalide.'); }
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash || url.href !== value) {
+      throw new Error('Lien TikTok invalide : protocole, paramètres ou format non autorisés.');
+    }
+    if (kind === 'video') {
+      if (url.hostname !== 'www.tiktokv.com') throw new Error('Hôte vidéo TikTok non autorisé.');
+      const match = /^\/share\/video\/([0-9]{1,30})\/$/.exec(url.pathname);
+      if (!match) throw new Error('Chemin vidéo TikTok invalide.');
+      return { id: match[1], link: value };
+    }
+    if (url.hostname !== 'm.tiktok.com') throw new Error('Hôte audio/effet TikTok non autorisé.');
+    // Les liens exportés pour sons et effets utilisent exactement quatre segments
+    // de chemin (sans barre finale), sans paramètres ni fragment.
+    const segments = url.pathname.split('/');
+    if (segments.length !== 5 || segments[0] !== '' ||
+        segments.slice(1, 5).some(segment => !/^[A-Za-z0-9._~%-]{1,200}$/.test(segment))) {
+      throw new Error('Chemin de son ou d’effet TikTok invalide.');
+    }
+    for (const segment of segments.slice(1, 5)) {
+      let decoded;
+      try { decoded = decodeURIComponent(segment); } catch { throw new Error('Chemin de son ou d’effet TikTok invalide.'); }
+      if (!decoded || /[\/\\\u0000-\u0020\u007f]/.test(decoded)) throw new Error('Chemin de son ou d’effet TikTok invalide.');
+    }
+    return { id: url.pathname, link: value };
+  }
+
+  function readList(section, listName, label, allowedSectionKeys) {
+    const sectionValue = section[sectionName(label)];
+    if (!isPlainObject(sectionValue) || !Array.isArray(sectionValue[listName]) ||
+        Object.keys(sectionValue).some(key => !allowedSectionKeys.includes(key))) {
+      throw new Error(`Structure invalide pour ${label}.`);
+    }
+    if (sectionValue[listName].length > MAX_ROWS_PER_LIST) throw new Error(`Liste ${label} trop volumineuse.`);
+    return sectionValue[listName];
+  }
+
+  // Mapping isolé pour garder les noms d’export littéraux et éviter toute interprétation du contenu.
+  function sectionName(label) {
+    const found = GROUPS.find(group => group.label === label);
+    return found ? found.section : label;
+  }
+
+  function normalizePayload(payload) {
+    if (!hasExactKeys(payload, ['version', 'likesAndFavorites']) || payload.version !== 1 || !isPlainObject(payload.likesAndFavorites)) {
+      throw new Error('Format TikTok invalide : version 1 et likesAndFavorites sont requis.');
+    }
+    const source = payload.likesAndFavorites;
+    const rows = [];
+    const originals = Object.create(null);
+    const collections = [];
+
+    for (const group of GROUPS) {
+      const allowed = group.section === 'Favorite Videos' || group.section === 'Like List'
+        ? ['App', group.list] : [group.list];
+      const list = readList(source, group.list, group.label, allowed);
+      originals[group.type] = list.length;
+      for (let index = 0; index < list.length; index++) {
+        const value = list[index];
+        if (!hasExactKeys(value, [group.date, group.link])) throw new Error(`Une entrée de ${group.label} ne passe pas la validation stricte.`);
+        const sourceDate = value[group.date];
+        if (!safeSourceDate(sourceDate)) throw new Error(`Date d’origine invalide dans ${group.label}.`);
+        const parsed = parseTikTokUrl(value[group.link], group.kind);
+        rows.push({ type: group.type, id: parsed.id, sourceDate, link: parsed.link, sourceOrder: index });
+      }
+    }
+
+    const collectionSection = source[COLLECTION_SECTION];
+    if (!isPlainObject(collectionSection) || !Array.isArray(collectionSection[COLLECTION_LIST]) ||
+        Object.keys(collectionSection).some(key => key !== COLLECTION_LIST) || collectionSection[COLLECTION_LIST].length > 10000) {
+      throw new Error('Structure invalide pour les noms de collections TikTok.');
+    }
+    originals.collection = collectionSection[COLLECTION_LIST].length;
+    for (const entry of collectionSection[COLLECTION_LIST]) {
+      if (!hasExactKeys(entry, ['Date', 'FavoriteCollection']) || !safeSourceDate(entry.Date) ||
+          typeof entry.FavoriteCollection !== 'string' || entry.FavoriteCollection.length > 500 || CONTROL.test(entry.FavoriteCollection)) {
+        throw new Error('Un nom de collection TikTok ne passe pas la validation stricte.');
+      }
+      collections.push({ id: entry.FavoriteCollection, name: entry.FavoriteCollection, sourceDate: entry.Date });
+    }
+    if (Object.prototype.hasOwnProperty.call(source, 'Collection') &&
+        (!isPlainObject(source.Collection) || Object.keys(source.Collection).length !== 0)) {
+      throw new Error('Le contenu des collections ne peut pas être importé : seules les listes de noms sont prises en charge.');
+    }
+
+    const stats = Object.create(null);
+    for (const group of GROUPS) {
+      const seen = new Set();
+      let duplicatesInSource = 0;
+      for (const row of rows) {
+        if (row.type !== group.type) continue;
+        if (seen.has(row.id)) duplicatesInSource++;
+        else seen.add(row.id);
+      }
+      stats[group.type] = { originals: originals[group.type], duplicatesInSource };
+    }
+    const seenCollections = new Set();
+    let duplicateCollectionsInSource = 0;
+    for (const item of collections) {
+      if (seenCollections.has(item.id)) duplicateCollectionsInSource++;
+      else seenCollections.add(item.id);
+    }
+    stats.collection = { originals: originals.collection, duplicatesInSource: duplicateCollectionsInSource };
+    return { rows, collections, stats };
+  }
+
+  function gunzipLimited(compressed, fflate) {
+    if (!fflate || typeof fflate.Gunzip !== 'function') throw new Error('La bibliothèque locale de décompression est indisponible.');
+    const chunks = [];
+    let total = 0;
+    let finished = false;
+    const limitError = new Error('Le contenu décompressé dépasse la limite autorisée.');
+    const gunzip = new fflate.Gunzip((chunk, final) => {
+      total += chunk.length;
+      if (total > MAX_DECOMPRESSED_BYTES) throw limitError;
+      chunks.push(chunk);
+      if (final) finished = true;
+    });
+    try { gunzip.push(compressed, true); }
+    catch (error) {
+      if (error === limitError) throw limitError;
+      throw new Error('Le fichier chiffré ne contient pas un flux gzip valide.');
+    }
+    if (!finished || total === 0) throw new Error('Le flux gzip est incomplet ou vide.');
+    const plain = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { plain.set(chunk, offset); offset += chunk.length; }
+    return plain;
+  }
+
+  function planIngest(existingItemKeys, existingCollectionIds, normalized) {
+    if (!Array.isArray(existingItemKeys) || !Array.isArray(existingCollectionIds) ||
+        !normalized || !Array.isArray(normalized.rows) || !Array.isArray(normalized.collections)) {
+      throw new Error('Données TikTok à fusionner invalides.');
+    }
+    const seen = new Set(existingItemKeys);
+    const nextOrder = Object.create(null);
+    for (const group of GROUPS) nextOrder[group.type] = 0;
+    for (const key of seen) {
+      if (typeof key !== 'string') throw new Error('Clé locale TikTok invalide.');
+      const split = key.indexOf('\\u0000');
+      const type = key.slice(0, split);
+      if (Object.prototype.hasOwnProperty.call(nextOrder, type)) nextOrder[type]++;
+    }
+    const stats = { groups: Object.create(null), collections: { originals: normalized.stats.collection.originals, added: 0, duplicates: 0 } };
+    for (const group of GROUPS) stats.groups[group.type] = { originals: normalized.stats[group.type].originals, added: 0, duplicates: 0 };
+    const itemsToAdd = [];
+    for (const row of normalized.rows) {
+      if (!Object.prototype.hasOwnProperty.call(stats.groups, row.type) || typeof row.id !== 'string') throw new Error('Entrée TikTok fusionnée invalide.');
+      const key = `${row.type}\\u0000${row.id}`;
+      if (seen.has(key)) { stats.groups[row.type].duplicates++; continue; }
+      seen.add(key);
+      itemsToAdd.push({ ...row, key, order: nextOrder[row.type]++ });
+      stats.groups[row.type].added++;
+    }
+    const seenCollections = new Set(existingCollectionIds);
+    const collectionsToAdd = [];
+    for (const collection of normalized.collections) {
+      if (!collection || typeof collection.id !== 'string') throw new Error('Nom de collection fusionné invalide.');
+      if (seenCollections.has(collection.id)) { stats.collections.duplicates++; continue; }
+      seenCollections.add(collection.id);
+      collectionsToAdd.push(collection);
+      stats.collections.added++;
+    }
+    return { itemsToAdd, collectionsToAdd, stats };
+  }
+
+  async function decryptEnvelope(envelope, keyBytes, cryptoObject, fflate) {
+    if (!hasExactKeys(envelope, ['version', 'iv', 'ciphertext']) || envelope.version !== 1) {
+      throw new Error('Fichier de transfert TikTok invalide.');
+    }
+    const iv = decodeBase64(envelope.iv, 'Vecteur de chiffrement');
+    const ciphertext = decodeBase64(envelope.ciphertext, 'Contenu chiffré');
+    if (iv.length !== 12 || ciphertext.length < 16 || ciphertext.length > MAX_TRANSFER_BYTES) {
+      throw new Error('Taille du transfert chiffré invalide.');
+    }
+    if (!cryptoObject || !cryptoObject.subtle) throw new Error('Le déchiffrement local exige un navigateur sécurisé compatible Web Crypto.');
+    let decrypted;
+    try {
+      const key = await cryptoObject.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+      decrypted = new Uint8Array(await cryptoObject.subtle.decrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, ciphertext));
+    } catch { throw new Error('Déchiffrement impossible : clé incorrecte ou fichier altéré.'); }
+    const plain = gunzipLimited(decrypted, fflate);
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(plain); }
+    catch { throw new Error('Le contenu décompressé n’est pas un JSON UTF-8 valide.'); }
+    try { return JSON.parse(text); }
+    catch { throw new Error('Le contenu décompressé n’est pas un JSON valide.'); }
+  }
+
+  async function readLimitedResponse(response) {
+    if (!response.ok) throw new Error('Fichier de transfert introuvable ou inaccessible. Aucune donnée locale n’a été modifiée.');
+    const declared = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_TRANSFER_BYTES) throw new Error('Fichier de transfert trop volumineux. Aucune donnée locale n’a été modifiée.');
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      const buffer = await response.arrayBuffer();
+      if (buffer.byteLength > MAX_TRANSFER_BYTES) throw new Error('Fichier de transfert trop volumineux. Aucune donnée locale n’a été modifiée.');
+      return new Uint8Array(buffer);
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_TRANSFER_BYTES) {
+          await reader.cancel();
+          throw new Error('Fichier de transfert trop volumineux. Aucune donnée locale n’a été modifiée.');
+        }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock?.(); }
+    const data = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
+    return data;
+  }
+
+  async function fetchEnvelope(uuid, fetchImpl) {
+    if (typeof uuid !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uuid)) throw new Error('Identifiant de transfert invalide.');
+    const url = new URL(`/tiktok-transfer/${uuid}.json`, RELAY_ORIGIN);
+    if (url.origin !== RELAY_ORIGIN || url.pathname !== `/tiktok-transfer/${uuid}.json` || url.search || url.hash) {
+      throw new Error('Adresse du fichier de transfert invalide.');
+    }
+    let response;
+    try {
+      response = await fetchImpl(url.href, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' } });
+    } catch { throw new Error('Fichier de transfert introuvable ou inaccessible. Aucune donnée locale n’a été modifiée.'); }
+    let responseUrl;
+    try { responseUrl = new URL(response.url); } catch { throw new Error('Le fichier de transfert a changé d’adresse. Aucune donnée locale n’a été modifiée.'); }
+    if (responseUrl.origin !== RELAY_ORIGIN || responseUrl.pathname !== url.pathname || responseUrl.search || responseUrl.hash) {
+      throw new Error('Le fichier de transfert a changé d’adresse. Aucune donnée locale n’a été modifiée.');
+    }
+    const bytes = await readLimitedResponse(response);
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { throw new Error('Fichier de transfert invalide. Aucune donnée locale n’a été modifiée.'); }
+    try { return JSON.parse(text); }
+    catch { throw new Error('Fichier de transfert invalide. Aucune donnée locale n’a été modifiée.'); }
+  }
+
+  function requestPromise(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Erreur IndexedDB.'));
+    });
+  }
+
+  function openDatabase(indexedDBObject) {
+    return new Promise((resolve, reject) => {
+      let request;
+      try { request = indexedDBObject.open(DB_NAME, DB_VERSION); }
+      catch { reject(new Error('IndexedDB dédiée TikTok est indisponible.')); return; }
+      request.onupgradeneeded = event => {
+        if (event.oldVersion !== 0) { request.transaction.abort(); return; }
+        const db = request.result;
+        const items = db.createObjectStore(DB_STORES.items, { keyPath: 'key' });
+        items.createIndex('byTypeOrder', ['type', 'order'], { unique: true });
+        db.createObjectStore(DB_STORES.collections, { keyPath: 'id' });
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        if (db.version !== DB_VERSION || !db.objectStoreNames.contains(DB_STORES.items) || !db.objectStoreNames.contains(DB_STORES.collections)) {
+          db.close(); reject(new Error('Le schéma de la base TikTok existante est inattendu ; aucune donnée n’a été remplacée.')); return;
+        }
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
+      request.onerror = () => reject(new Error('Impossible d’ouvrir la base dédiée TikTok.'));
+      request.onblocked = () => reject(new Error('La base TikTok est bloquée par un autre onglet.'));
+    });
+  }
+
+  async function openExistingDatabase(indexedDBObject) {
+    if (!indexedDBObject || typeof indexedDBObject.databases !== 'function') return null;
+    const list = await indexedDBObject.databases();
+    if (!list.some(entry => entry.name === DB_NAME)) return null;
+    return openDatabase(indexedDBObject);
+  }
+
+  function dbTransaction(db, stores, mode) {
+    try { return db.transaction(stores, mode); }
+    catch { throw new Error('Transaction IndexedDB TikTok indisponible.'); }
+  }
+
+  async function ingest(db, normalized) {
+    const tx = dbTransaction(db, [DB_STORES.items, DB_STORES.collections], 'readwrite');
+    const items = tx.objectStore(DB_STORES.items);
+    const collectionStore = tx.objectStore(DB_STORES.collections);
+    let result;
+    const finished = new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(new Error('Transaction TikTok annulée ; aucune modification partielle conservée.'));
+      tx.onabort = () => reject(new Error('Transaction TikTok annulée ; aucune modification partielle conservée.'));
+    });
+    const existingItemsRequest = items.getAllKeys();
+    const existingCollectionsRequest = collectionStore.getAllKeys();
+    let ready = 0;
+    const prepareAdds = () => {
+      if (++ready !== 2) return;
+      try {
+        const plan = planIngest(existingItemsRequest.result, existingCollectionsRequest.result, normalized);
+        result = plan.stats;
+        for (const row of plan.itemsToAdd) items.add(row);
+        for (const collection of plan.collectionsToAdd) collectionStore.add(collection);
+      } catch { try { tx.abort(); } catch {} }
+    };
+    existingItemsRequest.onerror = () => { try { tx.abort(); } catch {} };
+    existingCollectionsRequest.onerror = () => { try { tx.abort(); } catch {} };
+    existingItemsRequest.onsuccess = prepareAdds;
+    existingCollectionsRequest.onsuccess = prepareAdds;
+    await finished;
+    return result;
+  }
+
+  function rangeForType(type, idbKeyRange) {
+    return idbKeyRange.bound([type, 0], [type, Number.MAX_SAFE_INTEGER]);
+  }
+
+  function countGroup(db, type, idbKeyRange) {
+    const tx = dbTransaction(db, [DB_STORES.items], 'readonly');
+    return requestPromise(tx.objectStore(DB_STORES.items).index('byTypeOrder').count(rangeForType(type, idbKeyRange)));
+  }
+
+  function readPage(db, type, page, pageSize, idbKeyRange) {
+    const tx = dbTransaction(db, [DB_STORES.items], 'readonly');
+    const index = tx.objectStore(DB_STORES.items).index('byTypeOrder');
+    const range = rangeForType(type, idbKeyRange);
+    return new Promise((resolve, reject) => {
+      const rows = [];
+      const request = index.openCursor(range);
+      let skipped = 0;
+      const offset = (page - 1) * pageSize;
+      request.onerror = () => reject(request.error || new Error('Lecture de la base TikTok impossible.'));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor || rows.length >= pageSize) { resolve(rows); return; }
+        if (skipped < offset) { skipped++; cursor.continue(); return; }
+        rows.push(cursor.value);
+        cursor.continue();
+      };
+    });
+  }
+
+  function readCollections(db) {
+    const tx = dbTransaction(db, [DB_STORES.collections], 'readonly');
+    return requestPromise(tx.objectStore(DB_STORES.collections).getAll());
+  }
+
+  return Object.freeze({
+    DB_NAME, DB_VERSION, MAX_TRANSFER_BYTES, MAX_DECOMPRESSED_BYTES, MAX_ROWS_PER_LIST,
+    GROUPS, COLLECTION_SECTION, COLLECTION_LIST,
+    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, normalizePayload, planIngest, decryptEnvelope,
+    fetchEnvelope, openDatabase, openExistingDatabase, ingest, countGroup, readPage, readCollections,
+  });
+});
+
+(function () {
+  'use strict';
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  const api = globalThis.TikTokArchiveApp;
+  if (!api) return;
+  const $ = selector => document.querySelector(selector);
+  const status = $('#ttStatus');
+  const details = $('#ttDetails');
+  const importPanel = $('#ttImportSummary');
+  const groupsRoot = $('#ttGroups');
+  const collectionRoot = $('#ttCollections');
+  const PAGE_SIZE = 100;
+  const currentPages = Object.create(null);
+  const displayError = message => { status.textContent = message; status.className = 'status error'; };
+  const displayOk = message => { status.textContent = message; status.className = 'status ok'; };
+
+  function formatDate(value) {
+    if (value === '') return 'Date d’origine non renseignée';
+    return `Date d’origine : ${String(value)}`;
+  }
+
+  function buildGroupCard(group) {
+    const section = document.createElement('section');
+    section.className = 'group-card';
+    section.dataset.group = group.type;
+    const heading = document.createElement('h2'); heading.textContent = group.label;
+    const total = document.createElement('p'); total.className = 'group-total'; total.textContent = 'Chargement…';
+    const list = document.createElement('ol'); list.className = 'item-list'; list.setAttribute('aria-label', group.label);
+    const controls = document.createElement('div'); controls.className = 'pagination';
+    const prev = document.createElement('button'); prev.type = 'button'; prev.textContent = 'Précédent';
+    const pageText = document.createElement('span'); pageText.setAttribute('aria-live', 'polite'); pageText.textContent = 'Page 1';
+    const next = document.createElement('button'); next.type = 'button'; next.textContent = 'Suivant';
+    controls.append(prev, pageText, next); section.append(heading, total, list, controls); groupsRoot.append(section);
+    currentPages[group.type] = 1;
+    prev.addEventListener('click', () => { if (currentPages[group.type] > 1) { currentPages[group.type]--; refreshGroup(group, section); } });
+    next.addEventListener('click', () => { currentPages[group.type]++; refreshGroup(group, section); });
+    section._elements = { total, list, prev, next, pageText };
+    return section;
+  }
+
+  function addVideoRow(list, row) {
+    const item = document.createElement('li');
+    const date = document.createElement('span'); date.className = 'source-date'; date.textContent = formatDate(row.sourceDate);
+    const link = document.createElement('a'); link.href = row.link; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow'; link.textContent = 'Ouvrir sur TikTok';
+    item.append(date, link); list.append(item);
+  }
+
+  async function refreshGroup(group, section) {
+    const elements = section._elements;
+    const page = currentPages[group.type];
+    try {
+      const total = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
+      const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page > pages) currentPages[group.type] = pages;
+      const effectivePage = currentPages[group.type];
+      const rows = await api.readPage(window.__ttDb, group.type, effectivePage, PAGE_SIZE, IDBKeyRange);
+      elements.total.textContent = `${total.toLocaleString('fr-FR')} entrée${total > 1 ? 's' : ''}`;
+      elements.pageText.textContent = `Page ${effectivePage} sur ${pages}`;
+      elements.prev.disabled = effectivePage <= 1;
+      elements.next.disabled = effectivePage >= pages;
+      elements.list.replaceChildren();
+      for (const row of rows) addVideoRow(elements.list, row);
+    } catch { elements.total.textContent = 'Lecture indisponible'; }
+  }
+
+  function showImportSummary(result) {
+    importPanel.replaceChildren();
+    const intro = document.createElement('p');
+    const originals = Object.values(result.groups).reduce((sum, item) => sum + item.originals, 0) + result.collections.originals;
+    const duplicates = Object.values(result.groups).reduce((sum, item) => sum + item.duplicates, 0) + result.collections.duplicates;
+    intro.textContent = `Import terminé : ${originals.toLocaleString('fr-FR')} entrées d’origine examinées, ${duplicates.toLocaleString('fr-FR')} doublon${duplicates > 1 ? 's' : ''} ignoré${duplicates > 1 ? 's' : ''}. Les doublons déjà présents n’ont pas été remplacés.`;
+    importPanel.append(intro);
+    for (const group of api.GROUPS) {
+      const item = result.groups[group.type];
+      const line = document.createElement('p');
+      line.textContent = `${group.label} — originales : ${item.originals.toLocaleString('fr-FR')} ; ajoutées : ${item.added.toLocaleString('fr-FR')} ; doublons ignorés : ${item.duplicates.toLocaleString('fr-FR')}.`;
+      importPanel.append(line);
+    }
+    const collectionLine = document.createElement('p');
+    collectionLine.textContent = `Noms de collections — originaux : ${result.collections.originals.toLocaleString('fr-FR')} ; ajoutés : ${result.collections.added.toLocaleString('fr-FR')} ; doublons ignorés : ${result.collections.duplicates.toLocaleString('fr-FR')}.`;
+    importPanel.append(collectionLine);
+    importPanel.hidden = false;
+  }
+
+  function renderCollections(collections) {
+    collectionRoot.replaceChildren();
+    if (!collections.length) {
+      const none = document.createElement('p'); none.textContent = 'Aucun nom de collection fourni dans l’archive.'; collectionRoot.append(none); return;
+    }
+    const list = document.createElement('ul'); list.className = 'collection-list';
+    for (const collection of collections) {
+      const item = document.createElement('li');
+      const name = document.createElement('strong'); name.textContent = collection.name;
+      const note = document.createElement('span'); note.textContent = 'Contenu non fourni dans l’archive';
+      item.append(name, note); list.append(item);
+    }
+    collectionRoot.append(list);
+  }
+
+  async function renderDatabase(db) {
+    window.__ttDb = db;
+    groupsRoot.replaceChildren();
+    const sections = new Map();
+    for (const group of api.GROUPS) sections.set(group.type, buildGroupCard(group));
+    await Promise.all(api.GROUPS.map(group => refreshGroup(group, sections.get(group.type))));
+    renderCollections(await api.readCollections(db));
+    $('#ttLibrary').hidden = false;
+  }
+
+  function readBootstrapTransfer() {
+    const boot = window.__ttBoot;
+    window.__ttBoot = null;
+    if (!boot || boot.error) throw new Error('Le code du lien n’a pas pu être retiré de la barre d’adresse. Aucun transfert n’a été lancé.');
+    if (boot.values.length !== 1) {
+      if (boot.values.length > 1) return { invalid: 'Lien ambigu : un seul code de transfert est autorisé. Aucun import n’a été lancé.' };
+      return { transfer: null };
+    }
+    try { return { transfer: api.parseTransferFragment(boot.values[0]) }; }
+    catch (error) { return { invalid: error.message }; }
+  }
+
+  let busy = false;
+  async function importWithTransfer(transfer) {
+    if (busy) return;
+    busy = true;
+    $('#ttPasteSubmit').disabled = true;
+    status.textContent = 'Récupération du fichier chiffré…';
+    details.textContent = 'La clé reste dans la mémoire de cette page pendant le déchiffrement local.';
+    let validated;
+    try {
+      const envelope = await api.fetchEnvelope(transfer.uuid, window.fetch.bind(window));
+      const payload = await api.decryptEnvelope(envelope, transfer.key, window.crypto, window.fflate);
+      validated = api.normalizePayload(payload);
+    } catch (error) {
+      displayError(error.message || 'Transfert invalide. Aucune donnée locale n’a été modifiée.');
+      busy = false; $('#ttPasteSubmit').disabled = false; return;
+    }
+
+    let db;
+    try {
+      db = await api.openDatabase(window.indexedDB);
+      const result = await api.ingest(db, validated);
+      showImportSummary(result);
+      displayOk('Archive TikTok validée et ajoutée à la base TikTok séparée de cet appareil.');
+      await renderDatabase(db);
+    } catch (error) {
+      if (db) db.close();
+      displayError(error.message || 'Import interrompu ; aucune modification partielle conservée.');
+    }
+    busy = false;
+    $('#ttPasteSubmit').disabled = false;
+  }
+
+  async function showExistingLibrary() {
+    try {
+      const db = await api.openExistingDatabase(window.indexedDB);
+      if (!db) {
+        displayError('Aucun code de lien reçu et aucune bibliothèque TikTok existante sur cet appareil. Collez le code UUID.clé ci-dessus ou ouvrez le lien complet.');
+        return;
+      }
+      details.textContent = 'Consultation en lecture seule de la base TikTok locale ; aucun import ni aucune écriture n’a été lancé.';
+      displayOk('Bibliothèque TikTok locale ouverte en lecture seule.');
+      await renderDatabase(db);
+    } catch {
+      displayError('Impossible d’ouvrir la bibliothèque TikTok existante en lecture seule. Aucun import n’a été lancé.');
+    }
+  }
+
+  $('#ttPasteForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const input = $('#ttPasteCode');
+    const value = input.value.trim();
+    input.value = '';
+    let transfer;
+    try { transfer = api.parseTransferFragment(value); }
+    catch (error) { displayError(error.message); return; }
+    importWithTransfer(transfer);
+  });
+
+  window.addEventListener('hashchange', () => {
+    const result = api.processHashTransfer(location, history, () => busy, importWithTransfer);
+    if (result === 'scrub-error') {
+      displayError('Le code du lien n’a pas pu être retiré de la barre d’adresse. Aucun transfert n’a été lancé.');
+      return;
+    }
+    if (result === 'ambiguous') {
+      displayError('Lien ambigu : un seul code de transfert est autorisé. Aucun import n’a été lancé.');
+      return;
+    }
+    if (result === 'invalid') displayError('Lien de transfert invalide. Aucun import n’a été lancé.');
+  });
+
+  let bootstrap = null;
+  let bootError = false;
+  try { bootstrap = readBootstrapTransfer(); }
+  catch (error) { bootError = true; displayError(error.message); }
+  if (!bootError && bootstrap.transfer) {
+    $('#ttPasteForm').hidden = true;
+    importWithTransfer(bootstrap.transfer);
+  } else if (!bootError && bootstrap.invalid) {
+    displayError(`${bootstrap.invalid} Vous pouvez coller le code complet ci-dessus.`);
+  } else if (!bootError) {
+    showExistingLibrary();
+  } else {
+    $('#ttPasteForm').hidden = true;
+  }
+})();

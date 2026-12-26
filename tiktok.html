@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Archive TikTok — Ma vidéothèque</title>
+  <script>
+    (() => {
+      const rawHash = location.hash;
+      let values = [];
+      try {
+        if (rawHash.startsWith('#')) values = new URLSearchParams(rawHash.slice(1)).getAll('tt');
+      } catch {}
+      let error = false;
+      try { history.replaceState(null, '', location.pathname + location.search); }
+      catch { error = true; values = []; }
+      window.__ttBoot = { values, error };
+    })();
+  </script>
+  <style>
+    :root{color-scheme:dark;font-family:Arial,system-ui,sans-serif;background:#0f0f0f;color:#f1f1f1;--surface:#181818;--border:#383838;--muted:#b8b8b8;--accent:#fe2c55}
+    *{box-sizing:border-box}
+    body{margin:0;padding:20px;max-width:1120px;margin-inline:auto;line-height:1.5}
+    header{padding:8px 2px 18px;border-bottom:1px solid var(--border)}
+    h1{font-size:1.5rem;line-height:1.2;margin:0 0 8px}
+    header p,.muted{color:var(--muted);margin:0}
+    main{padding-top:18px}
+    .panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin:0 0 18px}
+    h2{font-size:1.13rem;margin:0 0 10px}
+    h3{font-size:1rem;margin:20px 0 8px}
+    .status{font-size:1rem;font-weight:600;margin:0 0 8px;overflow-wrap:anywhere}
+    .status.error{color:#ffb2bd}.status.ok{color:#8ee2a5}
+    .detail{color:var(--muted);margin:0;overflow-wrap:anywhere}
+    form{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    label{display:block;font-weight:600;margin-bottom:6px}
+    .field{flex:1 1 360px;min-width:0}
+    input{display:block;width:100%;border:1px solid #555;background:#101010;color:#fff;border-radius:8px;padding:12px;font:inherit}
+    button{border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-weight:700;padding:11px 16px;cursor:pointer}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .privacy-note{font-size:.9rem;color:var(--muted);margin:12px 0 0}
+    #ttImportSummary{border-left:3px solid #53bf75;padding-left:14px;margin-top:14px}
+    #ttImportSummary p{margin:6px 0}
+    #ttLibrary[hidden],#ttImportSummary[hidden]{display:none}
+    #ttGroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .group-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}
+    .group-total{font-size:.9rem;color:var(--muted);margin:0 0 8px}
+    .item-list{list-style-position:inside;padding:0;margin:0;max-height:520px;overflow:auto}
+    .item-list li{padding:9px 2px;border-top:1px solid #303030;overflow-wrap:anywhere}
+    .source-date{display:block;color:var(--muted);font-size:.86rem;margin-bottom:3px}
+    a{color:#8ecfff;text-underline-offset:3px}
+    .pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+    .pagination span{font-size:.9rem;color:var(--muted)}
+    .pagination button{background:#343434;padding:8px 12px}
+    .collection-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+    .collection-list li{padding:10px 12px;background:#111;border:1px solid #303030;border-radius:8px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    .collection-list span{color:var(--muted)}
+    @media(max-width:720px){body{padding:14px}#ttGroups{grid-template-columns:1fr}.panel{padding:15px}header{padding-bottom:14px}.group-card{padding:14px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Archive TikTok</h1>
+    <p>Import local et consultation sur cet appareil. Les quatre catégories restent séparées des données de la vidéothèque YouTube.</p>
+  </header>
+  <main>
+    <section class="panel" aria-labelledby="ttImportTitle">
+      <h2 id="ttImportTitle">Transfert privé</h2>
+      <p id="ttStatus" class="status" role="status" aria-live="polite">Préparation du transfert…</p>
+      <p id="ttDetails" class="detail">Le code du lien est retiré de la barre d’adresse avant le chargement des modules de la page.</p>
+      <form id="ttPasteForm" autocomplete="off">
+        <div class="field">
+          <label for="ttPasteCode">Si le lien a été tronqué, collez ici le code UUID.clé</label>
+          <input id="ttPasteCode" name="transferCode" type="password" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="88" aria-describedby="ttPasteHelp">
+        </div>
+        <button id="ttPasteSubmit" type="submit">Importer avec ce code</button>
+      </form>
+      <p id="ttPasteHelp" class="privacy-note">Le code reste dans cette page, est effacé du champ dès l’envoi et n’est jamais ajouté à une requête réseau. Le lien complet demeure le parcours normal.</p>
+      <div id="ttImportSummary" hidden></div>
+    </section>
+
+    <section id="ttLibrary" hidden aria-labelledby="ttLibraryTitle">
+      <div class="panel">
+        <h2 id="ttLibraryTitle">Collections favorites</h2>
+        <p class="muted">L’archive fournit les noms, mais pas le contenu des collections.</p>
+        <div id="ttCollections"></div>
+      </div>
+      <h2>Entrées importées</h2>
+      <div id="ttGroups"></div>
+    </section>
+  </main>
+  <script src="./fflate.min.js" defer></script>
+  <script src="./tiktok-app.js" defer></script>
+</body>
+</html>
