@@ -20,6 +20,7 @@
   ]);
   const COLLECTION_SECTION = 'Favorite Collection';
   const COLLECTION_LIST = 'FavoriteCollectionList';
+  const KEY_SEPARATOR = '\\u0000';
   const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
   const hasExactKeys = (value, required, optional = []) =>
     value !== null && typeof value === 'object' && !Array.isArray(value) &&
@@ -113,6 +114,41 @@
     return { id: url.pathname, link: value };
   }
 
+  function parseCollectionSourceUrl(value) {
+    if (typeof value !== 'string' || value.length > 2048 || value.trim() !== value || /[\\\u0000-\u0020\u007f]/.test(value)) {
+      throw new Error('URL source de collection TikTok invalide.');
+    }
+    let url;
+    try { url = new URL(value); } catch { throw new Error('URL source de collection TikTok invalide.'); }
+    if (url.protocol !== 'https:' || url.hostname !== 'www.tiktok.com' || url.username || url.password || url.port ||
+        url.search || url.hash || url.href !== value) {
+      throw new Error('URL source de collection TikTok non autorisée.');
+    }
+    const match = /^\/@([A-Za-z0-9._]{1,24})\/collection\/([^/]+)-([0-9]{1,30})$/.exec(url.pathname);
+    if (!match) throw new Error('Chemin source de collection TikTok invalide.');
+    let slug;
+    try { slug = decodeURIComponent(match[2]); } catch { throw new Error('Nom de collection source invalide.'); }
+    if (!slug || slug.length > 160 || /[\/\\\u0000-\u001f\u007f]/.test(slug) || encodeURIComponent(slug) !== match[2]) {
+      throw new Error('Nom de collection source invalide.');
+    }
+    return { username: match[1], collectionId: match[3] };
+  }
+
+  function parseCollectionVideo(value, expectedId) {
+    if (typeof value !== 'string' || value.length > 2048 || value.trim() !== value || /[\\\u0000-\u0020\u007f]/.test(value)) {
+      throw new Error('Lien vidéo de collection TikTok invalide.');
+    }
+    let url;
+    try { url = new URL(value); } catch { throw new Error('Lien vidéo de collection TikTok invalide.'); }
+    if (url.protocol !== 'https:' || url.hostname !== 'www.tiktok.com' || url.username || url.password || url.port ||
+        url.search || url.hash || url.href !== value) {
+      throw new Error('Lien vidéo de collection TikTok non autorisé.');
+    }
+    const match = /^\/@([A-Za-z0-9._]{1,24})\/video\/([0-9]{1,30})$/.exec(url.pathname);
+    if (!match || match[2] !== expectedId) throw new Error('Le lien vidéo ne correspond pas à son identifiant numérique.');
+    return { id: match[2], link: value };
+  }
+
   function buildTikTokEmbedUrl(videoId) {
     if (typeof videoId !== 'string' || !/^\d{1,30}$/.test(videoId)) throw new Error('Identifiant vidéo TikTok invalide.');
     const url = new URL(`https://www.tiktok.com/player/v1/${videoId}`);
@@ -138,13 +174,14 @@
   }
 
   function normalizePayload(payload) {
-    if (!hasExactKeys(payload, ['version', 'likesAndFavorites']) || payload.version !== 1 || !isPlainObject(payload.likesAndFavorites)) {
+    if (!hasExactKeys(payload, ['version', 'likesAndFavorites'], ['verifiedCollections']) || payload.version !== 1 || !isPlainObject(payload.likesAndFavorites)) {
       throw new Error('Format TikTok invalide : version 1 et likesAndFavorites sont requis.');
     }
     const source = payload.likesAndFavorites;
     const rows = [];
     const originals = Object.create(null);
     const collections = [];
+    const verifiedCollections = [];
 
     for (const group of GROUPS) {
       const allowed = group.section === 'Favorite Videos' || group.section === 'Like List'
@@ -179,6 +216,43 @@
       throw new Error('Le contenu des collections ne peut pas être importé : seules les listes de noms sont prises en charge.');
     }
 
+    if (Object.prototype.hasOwnProperty.call(payload, 'verifiedCollections')) {
+      if (!Array.isArray(payload.verifiedCollections) || payload.verifiedCollections.length > 10000) {
+        throw new Error('La liste des collections vérifiées est invalide ou trop volumineuse.');
+      }
+      const archivedNames = new Set(collections.map(collection => collection.name));
+      const seenNames = new Set();
+      for (const entry of payload.verifiedCollections) {
+        if (!hasExactKeys(entry, ['name', 'sourceUrl', 'expectedCount', 'videos']) ||
+            typeof entry.name !== 'string' || entry.name.length > 500 || CONTROL.test(entry.name) ||
+            !Number.isSafeInteger(entry.expectedCount) || entry.expectedCount < 0 || entry.expectedCount > MAX_ROWS_PER_LIST ||
+            !Array.isArray(entry.videos) || entry.videos.length > MAX_ROWS_PER_LIST) {
+          throw new Error('Une collection vérifiée ne passe pas la validation stricte.');
+        }
+        if (!archivedNames.has(entry.name)) throw new Error('Le nom de collection vérifiée ne correspond à aucun nom de l’archive.');
+        if (seenNames.has(entry.name)) throw new Error('Une collection vérifiée apparaît plusieurs fois.');
+        if (entry.videos.length > entry.expectedCount) throw new Error('Le nombre de vidéos dépasse le total attendu de la collection.');
+        const source = parseCollectionSourceUrl(entry.sourceUrl);
+        const type = `collection:${entry.name}`;
+        const videoIds = new Set();
+        const videos = [];
+        for (const video of entry.videos) {
+          if (!hasExactKeys(video, ['id', 'link']) || typeof video.id !== 'string' || !/^[0-9]{1,30}$/.test(video.id)) {
+            throw new Error('Une vidéo de collection ne passe pas la validation stricte.');
+          }
+          const parsed = parseCollectionVideo(video.link, video.id);
+          if (videoIds.has(parsed.id)) throw new Error('Une vidéo apparaît plusieurs fois dans la même collection.');
+          videoIds.add(parsed.id);
+          videos.push(parsed);
+          rows.push({ type, id: parsed.id, link: parsed.link, sourceDate: '', collectionName: entry.name,
+            sourceUrl: entry.sourceUrl, expectedCount: entry.expectedCount, sourceOrder: videos.length - 1 });
+        }
+        seenNames.add(entry.name);
+        verifiedCollections.push({ name: entry.name, type, sourceUrl: entry.sourceUrl,
+          expectedCount: entry.expectedCount, videos, sourceUsername: source.username });
+      }
+    }
+
     const stats = Object.create(null);
     for (const group of GROUPS) {
       const seen = new Set();
@@ -197,7 +271,12 @@
       else seenCollections.add(item.id);
     }
     stats.collection = { originals: originals.collection, duplicatesInSource: duplicateCollectionsInSource };
-    return { rows, collections, stats };
+    stats.verifiedCollections = Object.create(null);
+    for (const collection of verifiedCollections) {
+      stats.verifiedCollections[collection.name] = { originals: collection.videos.length, duplicatesInSource: 0,
+        expectedCount: collection.expectedCount };
+    }
+    return { rows, collections, verifiedCollections, stats };
   }
 
   function gunzipLimited(compressed, fflate) {
@@ -226,28 +305,36 @@
 
   function planIngest(existingItemKeys, existingCollectionIds, normalized) {
     if (!Array.isArray(existingItemKeys) || !Array.isArray(existingCollectionIds) ||
-        !normalized || !Array.isArray(normalized.rows) || !Array.isArray(normalized.collections)) {
+        !normalized || !Array.isArray(normalized.rows) || !Array.isArray(normalized.collections) ||
+        !Array.isArray(normalized.verifiedCollections)) {
       throw new Error('Données TikTok à fusionner invalides.');
     }
     const seen = new Set(existingItemKeys);
     const nextOrder = Object.create(null);
     for (const group of GROUPS) nextOrder[group.type] = 0;
+    for (const key of seen) if (typeof key !== 'string') throw new Error('Clé locale TikTok invalide.');
+    for (const collection of normalized.verifiedCollections) nextOrder[collection.type] = 0;
     for (const key of seen) {
-      if (typeof key !== 'string') throw new Error('Clé locale TikTok invalide.');
-      const split = key.indexOf('\\u0000');
-      const type = key.slice(0, split);
-      if (Object.prototype.hasOwnProperty.call(nextOrder, type)) nextOrder[type]++;
+      for (const type of Object.keys(nextOrder)) if (key.startsWith(`${type}${KEY_SEPARATOR}`)) nextOrder[type]++;
     }
-    const stats = { groups: Object.create(null), collections: { originals: normalized.stats.collection.originals, added: 0, duplicates: 0 } };
+    const stats = { groups: Object.create(null), collections: { originals: normalized.stats.collection.originals, added: 0, duplicates: 0 },
+      collectionMembers: Object.create(null) };
     for (const group of GROUPS) stats.groups[group.type] = { originals: normalized.stats[group.type].originals, added: 0, duplicates: 0 };
+    for (const collection of normalized.verifiedCollections) {
+      stats.collectionMembers[collection.name] = { originals: collection.videos.length, added: 0, duplicates: 0,
+        expectedCount: collection.expectedCount };
+    }
     const itemsToAdd = [];
     for (const row of normalized.rows) {
-      if (!Object.prototype.hasOwnProperty.call(stats.groups, row.type) || typeof row.id !== 'string') throw new Error('Entrée TikTok fusionnée invalide.');
-      const key = `${row.type}\\u0000${row.id}`;
-      if (seen.has(key)) { stats.groups[row.type].duplicates++; continue; }
+      const isBaseGroup = Object.prototype.hasOwnProperty.call(stats.groups, row.type);
+      const verifiedCollection = normalized.verifiedCollections.find(collection => collection.type === row.type);
+      if ((!isBaseGroup && !verifiedCollection) || typeof row.id !== 'string') throw new Error('Entrée TikTok fusionnée invalide.');
+      const key = `${row.type}${KEY_SEPARATOR}${row.id}`;
+      const groupStats = isBaseGroup ? stats.groups[row.type] : stats.collectionMembers[verifiedCollection.name];
+      if (seen.has(key)) { groupStats.duplicates++; continue; }
       seen.add(key);
       itemsToAdd.push({ ...row, key, order: nextOrder[row.type]++ });
-      stats.groups[row.type].added++;
+      groupStats.added++;
     }
     const seenCollections = new Set(existingCollectionIds);
     const collectionsToAdd = [];
@@ -448,7 +535,7 @@
   return Object.freeze({
     DB_NAME, DB_VERSION, MAX_TRANSFER_BYTES, MAX_DECOMPRESSED_BYTES, MAX_ROWS_PER_LIST,
     GROUPS, COLLECTION_SECTION, COLLECTION_LIST,
-    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, buildTikTokEmbedUrl, normalizePayload, planIngest, decryptEnvelope,
+    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, parseCollectionSourceUrl, parseCollectionVideo, buildTikTokEmbedUrl, normalizePayload, planIngest, decryptEnvelope,
     fetchEnvelope, openDatabase, openExistingDatabase, ingest, countGroup, readPage, readCollections,
   });
 });
@@ -474,7 +561,7 @@
     return `Date d’origine : ${String(value)}`;
   }
 
-  function buildGroupCard(group) {
+  function buildGroupCard(group, targetRoot = groupsRoot) {
     const section = document.createElement('section');
     section.className = 'group-card';
     section.dataset.group = group.type;
@@ -486,7 +573,7 @@
     const prev = document.createElement('button'); prev.type = 'button'; prev.textContent = 'Précédent';
     const pageText = document.createElement('span'); pageText.setAttribute('aria-live', 'polite'); pageText.textContent = 'Page 1';
     const next = document.createElement('button'); next.type = 'button'; next.textContent = 'Suivant';
-    controls.append(prev, pageText, next); section.append(heading, total, list, controls); groupsRoot.append(section);
+    controls.append(prev, pageText, next); section.append(heading, total, list, controls); targetRoot.append(section);
     currentPages[group.type] = 1;
     prev.addEventListener('click', () => { if (currentPages[group.type] > 1) { currentPages[group.type]--; refreshGroup(group, section); } });
     next.addEventListener('click', () => { currentPages[group.type]++; refreshGroup(group, section); });
@@ -531,7 +618,12 @@
       if (page > pages) currentPages[group.type] = pages;
       const effectivePage = currentPages[group.type];
       const rows = await api.readPage(window.__ttDb, group.type, effectivePage, pageSize, IDBKeyRange);
-      elements.total.textContent = `${total.toLocaleString('fr-FR')} entrée${total > 1 ? 's' : ''}`;
+      if (group.isCollection) {
+        const expected = rows.length ? rows[0].expectedCount : 0;
+        elements.total.textContent = `${total.toLocaleString('fr-FR')} vidéo${total > 1 ? 's vérifiées' : ' vérifiée'} — liste potentiellement incomplète (${expected.toLocaleString('fr-FR')} attendue${expected > 1 ? 's' : ''}).`;
+      } else {
+        elements.total.textContent = `${total.toLocaleString('fr-FR')} entrée${total > 1 ? 's' : ''}`;
+      }
       elements.pageText.textContent = `Page ${effectivePage} sur ${pages}`;
       elements.prev.disabled = effectivePage <= 1;
       elements.next.disabled = effectivePage >= pages;
@@ -556,22 +648,38 @@
     const collectionLine = document.createElement('p');
     collectionLine.textContent = `Noms de collections — originaux : ${result.collections.originals.toLocaleString('fr-FR')} ; ajoutés : ${result.collections.added.toLocaleString('fr-FR')} ; doublons ignorés : ${result.collections.duplicates.toLocaleString('fr-FR')}.`;
     importPanel.append(collectionLine);
+    for (const [name, item] of Object.entries(result.collectionMembers || {})) {
+      const line = document.createElement('p');
+      line.textContent = `${name} — vidéos vérifiées : ${item.originals.toLocaleString('fr-FR')} ; ajoutées : ${item.added.toLocaleString('fr-FR')} ; doublons ignorés : ${item.duplicates.toLocaleString('fr-FR')} ; ${item.expectedCount.toLocaleString('fr-FR')} attendues.`;
+      importPanel.append(line);
+    }
     importPanel.hidden = false;
   }
 
-  function renderCollections(collections) {
+  async function renderCollections(collections) {
     collectionRoot.replaceChildren();
     if (!collections.length) {
       const none = document.createElement('p'); none.textContent = 'Aucun nom de collection fourni dans l’archive.'; collectionRoot.append(none); return;
     }
     const list = document.createElement('ul'); list.className = 'collection-list';
+    const verifiedSections = [];
     for (const collection of collections) {
       const item = document.createElement('li');
       const name = document.createElement('strong'); name.textContent = collection.name;
       const note = document.createElement('span'); note.textContent = 'Contenu non fourni dans l’archive';
       item.append(name, note); list.append(item);
+      const group = { type: `collection:${collection.name}`, label: collection.name, kind: 'video', isCollection: true };
+      try {
+        const count = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
+        if (count > 0) {
+          const section = buildGroupCard(group, collectionRoot);
+          verifiedSections.push([group, section]);
+          item.querySelector('span').textContent = `${count.toLocaleString('fr-FR')} vidéo${count > 1 ? 's vérifiées' : ' vérifiée'} — liste potentiellement incomplète`;
+        }
+      } catch {}
     }
-    collectionRoot.append(list);
+    collectionRoot.prepend(list);
+    await Promise.all(verifiedSections.map(([group, section]) => refreshGroup(group, section)));
   }
 
   async function renderDatabase(db) {
@@ -580,7 +688,7 @@
     const sections = new Map();
     for (const group of api.GROUPS) sections.set(group.type, buildGroupCard(group));
     await Promise.all(api.GROUPS.map(group => refreshGroup(group, sections.get(group.type))));
-    renderCollections(await api.readCollections(db));
+    await renderCollections(await api.readCollections(db));
     $('#ttLibrary').hidden = false;
   }
 

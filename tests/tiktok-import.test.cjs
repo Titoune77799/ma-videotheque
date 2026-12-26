@@ -25,6 +25,14 @@ const samplePayload = (overrides = {}) => ({
 
 const localKey = (type, id) => `${type}\\u0000${id}`;
 
+const sampleVerifiedCollection = (overrides = {}) => ({
+  name: 'Collection <literal> & name',
+  sourceUrl: 'https://www.tiktok.com/@synthetic_owner/collection/sample%20set-123456789',
+  expectedCount: 3,
+  videos: [{ id: '2002', link: 'https://www.tiktok.com/@synthetic_creator/video/2002' }],
+  ...overrides,
+});
+
 test('normalise les quatre listes depuis la forme exportée et conserve dates, événement et noms littéraux', () => {
   const value = samplePayload();
   const normalized = app.normalizePayload(value);
@@ -46,6 +54,40 @@ test('valide le schéma entier et refuse données incomplètes ou champs inconnu
   assert.throws(() => app.normalizePayload(missingCollectionNames), /noms de collections/);
   const unexpectedContents = samplePayload({ Collection: { Content: [] } });
   assert.throws(() => app.normalizePayload(unexpectedContents), /contenu des collections/);
+});
+
+test('valide strictement les collections vérifiées facultatives et lie chaque membre à un nom exact de l’archive', () => {
+  const payload = samplePayload();
+  payload.verifiedCollections = [sampleVerifiedCollection()];
+  const normalized = app.normalizePayload(payload);
+  const type = 'collection:Collection <literal> & name';
+  assert.deepEqual(normalized.verifiedCollections.map(collection => collection.name), ['Collection <literal> & name']);
+  assert.deepEqual(normalized.rows.filter(row => row.type === type).map(row => [row.id, row.link, row.expectedCount]), [
+    ['2002', 'https://www.tiktok.com/@synthetic_creator/video/2002', 3],
+  ]);
+  assert.equal(app.parseCollectionSourceUrl(sampleVerifiedCollection().sourceUrl).collectionId, '123456789');
+  assert.equal(app.parseCollectionVideo('https://www.tiktok.com/@synthetic_creator/video/2002', '2002').id, '2002');
+
+  const bad = invalid => {
+    const value = samplePayload();
+    value.verifiedCollections = [invalid];
+    assert.throws(() => app.normalizePayload(value));
+  };
+  bad(sampleVerifiedCollection({ name: 'not in archive' }));
+  bad({ ...sampleVerifiedCollection(), extra: true });
+  bad(sampleVerifiedCollection({ expectedCount: 0 }));
+  bad(sampleVerifiedCollection({ sourceUrl: 'https://www.tiktok.com.evil.example/@synthetic_owner/collection/sample%20set-123456789' }));
+  bad(sampleVerifiedCollection({ sourceUrl: 'https://www.tiktok.com/@synthetic_owner/collection/sample%2fset-123456789' }));
+  bad(sampleVerifiedCollection({ videos: [{ id: '2002', link: 'https://www.tiktok.com/@synthetic_creator/video/9999' }] }));
+  bad(sampleVerifiedCollection({ videos: [{ id: '2002', link: 'https://www.tiktok.com/@synthetic_creator/video/2002?redirect=x' }] }));
+  bad(sampleVerifiedCollection({ videos: [{ id: '2002', link: 'https://www.tiktok.com/@synthetic_creator/video/2002', extra: 1 }] }));
+  bad(sampleVerifiedCollection({ videos: [
+    { id: '2002', link: 'https://www.tiktok.com/@synthetic_creator/video/2002' },
+    { id: '2002', link: 'https://www.tiktok.com/@another_creator/video/2002' },
+  ] }));
+  const unknownTopLevel = samplePayload();
+  unknownTopLevel.extra = true;
+  assert.throws(() => app.normalizePayload(unknownTopLevel), /Format TikTok invalide/);
 });
 
 test('les URLs vidéo exigent le bon hôte et le chemin /share/video/ numérique exact', () => {
@@ -108,13 +150,42 @@ test('la fusion déduplique par type + ID, compte les entrées d’origine et ne
   assert.equal(second.itemsToAdd.length, 0);
 });
 
+test('les membres restent séparés des favoris et leur réimportation est idempotente, sans remplacer les clés existantes', () => {
+  const payload = samplePayload();
+  payload.verifiedCollections = [sampleVerifiedCollection()];
+  const normalized = app.normalizePayload(payload);
+  const memberType = 'collection:Collection <literal> & name';
+  const existingKeys = [localKey('video-favorite', '2002'), localKey('sound-favorite', 'sound-1'), localKey('unrelated-type', 'keep')];
+  const first = app.planIngest(existingKeys, ['Collection <literal> & name'], normalized);
+  assert.equal(first.itemsToAdd.some(item => item.type === 'video-favorite' && item.id === '2002'), false);
+  assert.equal(first.itemsToAdd.some(item => item.type === memberType && item.id === '2002'), true);
+  assert.equal(first.stats.collectionMembers['Collection <literal> & name'].added, 1);
+  assert.equal(first.stats.collections.added, 0);
+
+  const existingAfterFirst = [...existingKeys, ...first.itemsToAdd.map(item => item.key)];
+  const second = app.planIngest(existingAfterFirst, ['Collection <literal> & name'], normalized);
+  assert.equal(second.itemsToAdd.length, 0);
+  assert.equal(second.stats.collectionMembers['Collection <literal> & name'].duplicates, 1);
+  assert.deepEqual(existingKeys, [localKey('video-favorite', '2002'), localKey('sound-favorite', 'sound-1'), localKey('unrelated-type', 'keep')]);
+  assert.equal(second.collectionsToAdd.length, 0);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
+  assert.match(html, /noms seuls ou des membres vérifiés/);
+  assert.match(html, /liste peut néanmoins être incomplète/);
+  assert.match(js, /collection:\$\{collection\.name\}/);
+  assert.match(js, /group\.isCollection/);
+  assert.match(js, /group\.kind === 'video' \? 10 : PAGE_SIZE/);
+  assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
+});
+
 test('les noms sans contenu sont acceptés et le libellé impose explicitement l’absence de contenu', () => {
   const normalized = app.normalizePayload(samplePayload());
   assert.equal(normalized.collections.length, 1);
   const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
-  assert.match(html, /L’archive fournit les noms, mais pas le contenu des collections/);
-  assert.match(html, /TikTok reçoit une requête pour la vidéo choisie/);
+  assert.match(html, /noms seuls ou des membres vérifiés/);
+  assert.match(html, /TikTok reçoit alors une requête pour la vidéo choisie/);
   assert.match(js, /Contenu non fourni dans l’archive/);
   assert.match(js, /name\.textContent\s*=\s*collection\.name/);
   assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
