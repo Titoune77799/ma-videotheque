@@ -107,7 +107,7 @@ test('les URLs vidéo exigent le bon hôte et le chemin /share/video/ numérique
 });
 
 test('construit uniquement une URL du lecteur officiel TikTok pour un identifiant numérique', () => {
-  assert.equal(app.buildTikTokEmbedUrl('1234567890123456789'), 'https://www.tiktok.com/player/v1/1234567890123456789?music_info=1&description=1');
+  assert.equal(app.buildTikTokEmbedUrl('1234567890123456789'), 'https://www.tiktok.com/player/v1/1234567890123456789?music_info=1&description=1&autoplay=1&loop=1');
   for (const id of ['', '../123', '12?x=1', 'a123', '1'.repeat(31)]) {
     assert.throws(() => app.buildTikTokEmbedUrl(id), /Identifiant vidéo TikTok invalide/);
   }
@@ -177,6 +177,7 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
   assert.match(js, /group\.isCollection/);
   assert.match(js, /group\.kind === 'video' \? 10 : PAGE_SIZE/);
   assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
+  assert.match(js, /frame\.allow\s*=\s*'autoplay; fullscreen; picture-in-picture; encrypted-media; web-share'/);
 });
 
 test('les noms sans contenu sont acceptés et le libellé impose explicitement l’absence de contenu', () => {

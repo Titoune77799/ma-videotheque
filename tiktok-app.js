@@ -154,6 +154,8 @@
     const url = new URL(`https://www.tiktok.com/player/v1/${videoId}`);
     url.searchParams.set('music_info', '1');
     url.searchParams.set('description', '1');
+    url.searchParams.set('autoplay', '1');
+    url.searchParams.set('loop', '1');
     return url.href;
   }
 
@@ -598,7 +600,7 @@
       frame.title = `Lecteur TikTok — ${group.label}`;
       frame.loading = 'lazy';
       frame.referrerPolicy = 'no-referrer';
-      frame.allow = 'fullscreen; picture-in-picture; encrypted-media; web-share';
+      frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; web-share';
       frame.allowFullscreen = true;
       stage.replaceChildren(frame);
     }, { once: true });
