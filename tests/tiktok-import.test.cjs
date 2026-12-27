@@ -174,8 +174,8 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
   assert.match(html, /noms seuls ou des membres vérifiés/);
   assert.match(html, /liste peut néanmoins être incomplète/);
   assert.match(html, /démarrent automatiquement, son coupé au départ/);
-  assert.match(html, /après l’erreur 2005, le fil s’arrête sans nouvel essai automatique/);
-  assert.match(html, /Pour redémarrer, appuie manuellement sur Lecture/);
+  assert.match(html, /après l’erreur 2005, le fil s’arrête sans nouvel essai dans la session en cours/);
+  assert.match(html, /À la prochaine ouverture de la vidéothèque, le démarrage automatique reprend/);
   assert.match(js, /collection:\$\{collection\.name\}/);
   assert.match(js, /group\.isCollection/);
   assert.match(js, /group\.kind === 'video' \? 10 : PAGE_SIZE/);
@@ -188,10 +188,10 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
   assert.match(js, /playerHandlers\.get\(event\.source\)/);
   assert.match(js, /message\.value = value/);
   assert.match(js, /postMessage\(message, 'https:\/\/www\.tiktok\.com'\)/);
-  assert.match(js, /const FEED_BLOCKED_KEY = 'tiktok-autoplay-blocked-2005'/);
-  assert.match(js, /const blocked = isContinuousFeedBlocked\(\)/);
-  assert.match(js, /if \(!videoFeedGroups\.length \|\| blocked\) return/);
-  assert.match(js, /if \(code === 2005\) setContinuousFeedBlocked\(true\)/);
+  assert.match(js, /async function prepareAndStartVideoFeed\(\)/);
+  assert.match(js, /firstItem\._startPlayback\(true\)/);
+  assert.match(js, /code === 2005\s*\? 'TikTok limite temporairement les lectures\. Le fil s’arrête sans nouvel essai automatique\.'/);
+  assert.doesNotMatch(js, /FEED_BLOCKED_KEY|sessionStorage/);
   assert.doesNotMatch(js, /Ouvrir le post sur TikTok/);
 });
 
@@ -202,8 +202,8 @@ test('les noms sans contenu sont acceptés et le libellé impose explicitement l
   const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
   assert.match(html, /noms seuls ou des membres vérifiés/);
   assert.match(html, /démarrent automatiquement, son coupé au départ/);
-  assert.match(html, /après l’erreur 2005, le fil s’arrête sans nouvel essai automatique/);
-  assert.match(html, /Pour redémarrer, appuie manuellement sur Lecture/);
+  assert.match(html, /après l’erreur 2005, le fil s’arrête sans nouvel essai dans la session en cours/);
+  assert.match(html, /À la prochaine ouverture de la vidéothèque, le démarrage automatique reprend/);
   assert.match(js, /Contenu non fourni dans l’archive/);
   assert.match(js, /name\.textContent\s*=\s*collection\.name/);
   assert.match(js, /frame\.src\s*=\s*api\.buildTikTokEmbedUrl\(row\.id\)/);
@@ -225,8 +225,7 @@ test('le lien est retiré avant les scripts locaux et le code collé reste masqu
   assert.match(js, /credentials:\s*'omit'.*redirect:\s*'error'/);
   assert.match(js, /mode:\s*'cors'/);
   assert.match(js, /referrerPolicy:\s*'no-referrer'/);
-  assert.doesNotMatch(js, /localStorage|watchLater|youtube|BULK_ITEMS/i);
-  assert.deepEqual([...js.matchAll(/sessionStorage\.setItem\(([^,]+)/g)].map(match => match[1]), ['FEED_BLOCKED_KEY']);
+  assert.doesNotMatch(js, /localStorage|sessionStorage|watchLater|youtube|BULK_ITEMS/i);
   assert.match(js, /const DB_NAME = 'ma-videotheque-tiktok-v1'/);
   const flowStart = js.indexOf('async function importWithTransfer');
   const fetchAt = js.indexOf('api.fetchEnvelope', flowStart);

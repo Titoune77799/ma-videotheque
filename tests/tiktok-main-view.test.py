@@ -156,7 +156,6 @@ with sync_playwright() as playwright:
     frame_locator.frame_locator('iframe[src*="/player/v1/1001"]').locator('body').evaluate(
         "() => window.dispatchEvent(new MessageEvent('message', {data:{'x-tiktok-player':true,type:'test-error-2005'}}))")
     like.get_by_text('TikTok limite temporairement les lectures. Le fil s’arrête sans nouvel essai automatique.').wait_for()
-    assert frame_locator.locator('body').evaluate("() => sessionStorage.getItem('tiktok-autoplay-blocked-2005')") == '1'
     page.wait_for_timeout(250)
     assert len(player_requests) == 15, 'aucune relance automatique après 2005'
 
@@ -171,29 +170,20 @@ with sync_playwright() as playwright:
     page.locator('.library-shortcuts a[href="#tiktokLibraryView"]').click()
     frame_locator.locator('#ttLibrary').wait_for(state='visible')
     assert frame_locator.locator('[data-group="video-like"] .group-total').inner_text() == '11 entrées'
-    assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 0
-    assert len(player_requests) == 15, 'le retour à la rubrique ne doit pas relancer le fil après 2005'
+    frame_locator.locator('iframe[src*="/player/v1/1001?"]').wait_for()
+    assert len(player_requests) == 16, 'la réouverture doit démarrer automatiquement sans clic sur Lecture'
     page.reload(wait_until='domcontentloaded')
     frame_locator.locator('#ttLibrary').wait_for(state='visible')
     assert page.locator('#tiktokLibraryView').is_visible()
-    assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 0
-    assert len(player_requests) == 15, 'le rechargement ne doit pas relancer le fil après 2005'
+    frame_locator.locator('iframe[src*="/player/v1/1001?"]').wait_for()
+    assert len(player_requests) == 17, 'le rechargement doit aussi démarrer automatiquement'
     page.go_back(wait_until='domcontentloaded')
     assert page.locator('#libraryHomeView').is_visible()
     assert page.locator('#tiktokLibraryView').is_hidden()
     page.go_forward(wait_until='domcontentloaded')
     frame_locator.locator('#ttLibrary').wait_for(state='visible')
     assert page.locator('#tiktokLibraryView').is_visible()
-    assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 0
-    assert len(player_requests) == 15, 'la navigation ne doit pas réessayer avant une action manuelle'
-    frame_locator.locator('[data-group="video-like"] li').first.get_by_role('button', name='Lecture — J’aime vidéo').click()
     frame_locator.locator('iframe[src*="/player/v1/1001?"]').wait_for()
-    assert len(player_requests) == 16
-    assert frame_locator.locator('body').evaluate("() => sessionStorage.getItem('tiktok-autoplay-blocked-2005')") is None
-    frame_locator.frame_locator('iframe[src*="/player/v1/1001"]').locator('body').evaluate(
-        "() => parent.postMessage({'x-tiktok-player':true,type:'onStateChange',value:0}, '*')")
-    frame_locator.locator('iframe[src*="/player/v1/1002?"]').wait_for()
-    assert len(player_requests) == 17, 'la reprise manuelle réactive l’enchaînement'
     assert page.evaluate("localStorage.getItem('youtube-test-sentinel')") == 'non modifié'
     assert not errors, errors
     browser.close()

@@ -563,27 +563,13 @@
   let continuousFeed = null;
   let feedSequence = 0;
   let preferredMuted = true;
-  const FEED_BLOCKED_KEY = 'tiktok-autoplay-blocked-2005';
-
-  function isContinuousFeedBlocked() {
-    try { return sessionStorage.getItem(FEED_BLOCKED_KEY) === '1'; }
-    catch { return false; }
-  }
-
-  function setContinuousFeedBlocked(blocked) {
-    try {
-      if (blocked) sessionStorage.setItem(FEED_BLOCKED_KEY, '1');
-      else sessionStorage.removeItem(FEED_BLOCKED_KEY);
-    } catch {}
-  }
 
   function stopContinuousFeed() {
     feedSequence++;
     continuousFeed = null;
   }
 
-  function startContinuousFeed(groupType, rowIndex, userInitiated = false) {
-    if (userInitiated) setContinuousFeedBlocked(false);
+  function startContinuousFeed(groupType, rowIndex) {
     const groupIndex = videoFeedGroups.findIndex(entry => entry.group.type === groupType);
     if (groupIndex < 0) { stopContinuousFeed(); return null; }
     const entry = videoFeedGroups[groupIndex];
@@ -792,7 +778,6 @@
             playerStatus.textContent = 'Le navigateur a bloqué le démarrage automatique. Appuie une fois sur Lecture pour lancer le fil.';
           } else {
             stopContinuousFeed();
-            if (code === 2005) setContinuousFeedBlocked(true);
             playerReady = false; reload.hidden = false; updateControls();
             playerStatus.textContent = code === 2005
               ? 'TikTok limite temporairement les lectures. Le fil s’arrête sans nouvel essai automatique.'
@@ -834,7 +819,7 @@
       send(playing ? 'pause' : 'play');
     });
     item._startPlayback = fromFeed => {
-      if (!fromFeed) startContinuousFeed(group.type, absoluteIndex, true);
+      if (!fromFeed) startContinuousFeed(group.type, absoluteIndex);
       load();
       stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
@@ -921,7 +906,6 @@
 
   async function prepareAndStartVideoFeed() {
     videoFeedGroups = [];
-    const blocked = isContinuousFeedBlocked();
     const sections = [...groupsRoot.querySelectorAll('.group-card'), ...collectionRoot.querySelectorAll('.group-card')];
     for (const section of sections) {
       const group = section._group;
@@ -929,7 +913,7 @@
       const total = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
       if (total > 0) videoFeedGroups.push({ group, section, total, pageSize: 10 });
     }
-    if (!videoFeedGroups.length || blocked) return;
+    if (!videoFeedGroups.length) return;
     const first = videoFeedGroups[0];
     currentPages[first.group.type] = 1;
     if (!first.section._elements.list.children.length) await refreshGroup(first.group, first.section, { preserveFeed: true });
