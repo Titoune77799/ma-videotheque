@@ -196,6 +196,14 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
   assert.doesNotMatch(js, /Ouvrir le post sur TikTok/);
 });
 
+test('le fil reboucle dans la rubrique choisie au lieu de passer à une autre collection', () => {
+  assert.deepEqual(app.nextFeedPositionWithinGroup(2, 51, 53), { groupIndex: 2, rowIndex: 52 });
+  assert.deepEqual(app.nextFeedPositionWithinGroup(2, 52, 53), { groupIndex: 2, rowIndex: 0 });
+  assert.throws(() => app.nextFeedPositionWithinGroup(2, 53, 53), /Position du fil invalide/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
+  assert.match(html, /rebouclent dans cette même rubrique, sans passer à une autre collection/);
+});
+
 test('les noms sans contenu sont acceptés et le libellé impose explicitement l’absence de contenu', () => {
   const normalized = app.normalizePayload(samplePayload());
   assert.equal(normalized.collections.length, 1);

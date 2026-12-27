@@ -351,6 +351,14 @@
     return { itemsToAdd, collectionsToAdd, stats };
   }
 
+  function nextFeedPositionWithinGroup(groupIndex, rowIndex, total) {
+    if (!Number.isSafeInteger(groupIndex) || groupIndex < 0 || !Number.isSafeInteger(rowIndex) ||
+        rowIndex < 0 || !Number.isSafeInteger(total) || total < 1 || rowIndex >= total) {
+      throw new Error('Position du fil invalide.');
+    }
+    return { groupIndex, rowIndex: rowIndex + 1 < total ? rowIndex + 1 : 0 };
+  }
+
   async function decryptEnvelope(envelope, keyBytes, cryptoObject, fflate) {
     if (!hasExactKeys(envelope, ['version', 'iv', 'ciphertext']) || envelope.version !== 1) {
       throw new Error('Fichier de transfert TikTok invalide.');
@@ -537,7 +545,7 @@
   return Object.freeze({
     DB_NAME, DB_VERSION, MAX_TRANSFER_BYTES, MAX_DECOMPRESSED_BYTES, MAX_ROWS_PER_LIST,
     GROUPS, COLLECTION_SECTION, COLLECTION_LIST,
-    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, parseCollectionSourceUrl, parseCollectionVideo, buildTikTokEmbedUrl, normalizePayload, planIngest, decryptEnvelope,
+    decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, parseCollectionSourceUrl, parseCollectionVideo, buildTikTokEmbedUrl, normalizePayload, planIngest, nextFeedPositionWithinGroup, decryptEnvelope,
     fetchEnvelope, openDatabase, openExistingDatabase, ingest, countGroup, readPage, readCollections,
   });
 });
@@ -588,12 +596,11 @@
     feed.advancing = true;
     try {
       const current = videoFeedGroups[feed.groupIndex];
-      let groupIndex = feed.groupIndex;
-      let rowIndex = feed.rowIndex + 1;
-      if (rowIndex >= current.total) { groupIndex = (groupIndex + 1) % videoFeedGroups.length; rowIndex = 0; }
-      const next = videoFeedGroups[groupIndex];
-      feed.groupIndex = groupIndex;
-      feed.rowIndex = rowIndex;
+      const position = api.nextFeedPositionWithinGroup(feed.groupIndex, feed.rowIndex, current.total);
+      const next = videoFeedGroups[position.groupIndex];
+      feed.groupIndex = position.groupIndex;
+      feed.rowIndex = position.rowIndex;
+      const rowIndex = position.rowIndex;
       const targetPage = Math.floor(rowIndex / next.pageSize) + 1;
       if (currentPages[next.group.type] !== targetPage) {
         currentPages[next.group.type] = targetPage;
