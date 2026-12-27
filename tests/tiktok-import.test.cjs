@@ -171,6 +171,11 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
 
   const html = fs.readFileSync(path.join(__dirname, '..', 'tiktok.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'tiktok-app.js'), 'utf8');
+  assert.match(js, /const missing = Math\.max\(0, expected - total\)/);
+  assert.match(js, /const missing = Math\.max\(0, item\.expectedCount - item\.originals\)/);
+  assert.match(js, /api\.readPage\(window\.__ttDb, group\.type, 1, 1, IDBKeyRange\)/);
+  assert.match(js, /elements\.total\.textContent = `.*missing\.toLocaleString\('fr-FR'\).*expected\.toLocaleString\('fr-FR'\).*annoncées/);
+  assert.match(js, /item\.querySelector\('span'\)\.textContent = `.*missing\.toLocaleString\('fr-FR'\).*expected\.toLocaleString\('fr-FR'\).*annoncées/);
   assert.match(html, /noms seuls ou des membres vérifiés/);
   assert.match(html, /liste peut néanmoins être incomplète/);
   assert.match(html, /ne démarrent pas automatiquement à l’ouverture/);

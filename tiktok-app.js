@@ -848,7 +848,8 @@
       const rows = await api.readPage(window.__ttDb, group.type, effectivePage, pageSize, IDBKeyRange);
       if (group.isCollection) {
         const expected = rows.length ? rows[0].expectedCount : 0;
-        elements.total.textContent = `${total.toLocaleString('fr-FR')} vidéo${total > 1 ? 's vérifiées' : ' vérifiée'} — liste potentiellement incomplète (${expected.toLocaleString('fr-FR')} attendue${expected > 1 ? 's' : ''}).`;
+        const missing = Math.max(0, expected - total);
+        elements.total.textContent = `${total.toLocaleString('fr-FR')} vidéo${total > 1 ? 's vérifiées' : ' vérifiée'} — ${missing.toLocaleString('fr-FR')} manquante${missing > 1 ? 's' : ''} sur ${expected.toLocaleString('fr-FR')} annoncées.`;
       } else {
         elements.total.textContent = `${total.toLocaleString('fr-FR')} entrée${total > 1 ? 's' : ''}`;
       }
@@ -879,7 +880,8 @@
     importPanel.append(collectionLine);
     for (const [name, item] of Object.entries(result.collectionMembers || {})) {
       const line = document.createElement('p');
-      line.textContent = `${name} — vidéos vérifiées : ${item.originals.toLocaleString('fr-FR')} ; ajoutées : ${item.added.toLocaleString('fr-FR')} ; doublons ignorés : ${item.duplicates.toLocaleString('fr-FR')} ; ${item.expectedCount.toLocaleString('fr-FR')} attendues.`;
+      const missing = Math.max(0, item.expectedCount - item.originals);
+      line.textContent = `${name} — vidéos vérifiées : ${item.originals.toLocaleString('fr-FR')} ; ${missing.toLocaleString('fr-FR')} manquantes sur ${item.expectedCount.toLocaleString('fr-FR')} annoncées ; ajoutées : ${item.added.toLocaleString('fr-FR')} ; doublons ignorés : ${item.duplicates.toLocaleString('fr-FR')}.`;
       importPanel.append(line);
     }
     importPanel.hidden = false;
@@ -899,11 +901,16 @@
       item.append(name, note); list.append(item);
       const group = { type: `collection:${collection.name}`, label: collection.name, kind: 'video', isCollection: true };
       try {
-        const count = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
+        const [count, firstPage] = await Promise.all([
+          api.countGroup(window.__ttDb, group.type, IDBKeyRange),
+          api.readPage(window.__ttDb, group.type, 1, 1, IDBKeyRange),
+        ]);
         if (count > 0) {
+          const expected = firstPage[0]?.expectedCount || 0;
+          const missing = Math.max(0, expected - count);
           const section = buildGroupCard(group, collectionRoot);
           verifiedSections.push([group, section]);
-          item.querySelector('span').textContent = `${count.toLocaleString('fr-FR')} vidéo${count > 1 ? 's vérifiées' : ' vérifiée'} — liste potentiellement incomplète`;
+          item.querySelector('span').textContent = `${count.toLocaleString('fr-FR')} vidéo${count > 1 ? 's vérifiées' : ' vérifiée'} — ${missing.toLocaleString('fr-FR')} manquante${missing > 1 ? 's' : ''} sur ${expected.toLocaleString('fr-FR')} annoncées`;
         }
       } catch {}
     }
