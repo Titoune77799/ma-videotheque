@@ -88,6 +88,44 @@
     html[data-embedded="true"] main{padding-top:0}
     html[data-embedded="true"].tt-has-library #ttTransferPanel{display:none}
     html[data-embedded="true"] #ttLibrary>.panel:first-child{border:0;padding:0;background:transparent}
+    /* Fil vertical inspiré de TikTok, sans faux aperçus ni chargement anticipé. */
+    [hidden]{display:none!important}
+    html.tt-has-library main{display:flex;flex-direction:column}
+    html.tt-has-library #ttLibrary{order:0;width:100%}
+    html.tt-has-library #ttTransferPanel{order:1;width:100%;margin-top:24px}
+    #ttLibrary{max-width:760px;min-width:0;margin:auto}
+    .library-head{position:sticky;top:0;z-index:5;padding:12px 0;background:rgba(15,15,15,.97);border-bottom:1px solid #303030}
+    .library-head h2{margin:0;font-size:1.18rem}
+    .library-head p{margin:3px 0 10px;color:#b8b8b8;font-size:.82rem}
+    .library-tabs{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;padding:2px 0 7px;scrollbar-width:thin}
+    .library-tabs button{flex:0 0 auto;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#242424;color:#eee;border:1px solid #404040;border-radius:999px;padding:8px 13px;font-size:.87rem}
+    .library-tabs button[aria-pressed="true"]{background:#fff;color:#111;border-color:#fff}
+    .library-tabs button:focus-visible{outline:2px solid #54e5ed;outline-offset:2px}
+    #ttGroups{display:block}
+    .group-card{background:transparent;border:0;border-radius:0;padding:16px 0}
+    .group-card h2{font-size:1.05rem;margin-bottom:4px}
+    .group-total{margin-bottom:14px}
+    .video-feed{gap:22px}
+    .tiktok-video-card{display:grid;grid-template-columns:minmax(0,1fr);width:min(100%,420px);border-color:#303030;border-radius:10px;background:#101010;box-shadow:0 8px 28px #0008}
+    .tiktok-player-stage,.tiktok-video-meta{grid-area:1/1}
+    .tiktok-video-meta{align-self:end;z-index:1;display:block;padding:40px 16px 14px;background:linear-gradient(transparent,#000c);pointer-events:none;color:#ddd;text-shadow:0 1px 3px #000}
+    .tiktok-video-label{display:block;font-size:1rem}
+    .tiktok-video-meta .source-date{margin:2px 0 0;color:#ddd;font-size:.78rem}
+    .tiktok-embed-placeholder{background:radial-gradient(ellipse at 50% 42%,#25252b,#080808 72%)}
+    .tiktok-embed-placeholder p{font-size:.94rem}
+    .tiktok-central-play{width:66px;height:66px;display:grid;place-items:center;padding:0 0 0 4px;border:1px solid #ffffff66;border-radius:50%;background:#ffffff24;font-size:1.7rem;box-shadow:0 3px 18px #0008}
+    .tiktok-central-play:focus-visible{outline:2px solid #54e5ed;outline-offset:3px}
+    .tiktok-player-controls{padding:12px 14px 14px;background:#161616}
+    .tiktok-controls-toolbar{gap:8px}
+    .tiktok-player-controls button{background:#292929;border-color:#3b3b3b}
+    .tiktok-player-controls button:first-child{background:var(--accent);border-color:var(--accent)}
+    .tiktok-player-status:empty{display:none}
+    #ttCollections .collection-list{margin-top:14px}
+    #ttCollections .collection-list li{background:#191919;border-radius:10px}
+    .pagination{max-width:420px;margin:14px auto 0}
+    .feed-help{margin:14px 0;color:var(--muted);font-size:.87rem}
+    .feed-help summary{cursor:pointer;color:#ddd}
+    @media(max-width:720px){body{padding:10px}html[data-embedded="true"] body{padding:8px}.library-head{padding-top:8px}.group-card{padding:14px 0}.video-feed{gap:16px}}
   </style>
 </head>
 <body>
@@ -112,14 +150,18 @@
     </section>
 
     <section id="ttLibrary" hidden aria-labelledby="ttLibraryTitle">
-      <div class="panel">
-        <h2 id="ttLibraryTitle">Collections favorites</h2>
-        <p class="muted">L’archive peut fournir des noms seuls ou des membres vérifiés d’une collection publique. Les vidéos transférées restent dans le transfert chiffré et privé ; une liste peut néanmoins être incomplète par rapport au total attendu. Les noms sans membres importés restent affichés sans contenu.</p>
-        <div id="ttCollections"></div>
+      <div class="library-head">
+        <h2 id="ttLibraryTitle">Ma vidéothèque TikTok</h2>
+        <p>Choisis une rubrique puis appuie sur Lecture. Le fil boucle dans cette rubrique.</p>
+        <nav id="ttLibraryTabs" class="library-tabs" aria-label="Rubriques et collections TikTok"></nav>
       </div>
-      <h2>Entrées importées</h2>
-      <p class="player-privacy-note">Les vidéos importées et vérifiées ne démarrent pas automatiquement à l’ouverture. Appuie sur Lecture pour lancer le fil dans la rubrique choisie. Les vidéos s’enchaînent puis rebouclent dans cette même rubrique, sans passer à une autre collection, aux J’aime ou aux favoris. Lecture/Pause, recherche, son et plein écran restent disponibles. TikTok peut temporairement limiter les lectures ; après l’erreur 2005, le fil s’arrête sans nouvel essai dans la session en cours. À la prochaine ouverture, le lecteur attendra de nouveau ton appui sur Lecture. Chaque collection peut rester incomplète par rapport au total attendu.</p>
       <div id="ttGroups"></div>
+      <div id="ttCollections"></div>
+      <details class="feed-help">
+        <summary>À savoir sur les collections et la lecture</summary>
+        <p>L’archive peut fournir des noms seuls ou des membres vérifiés. Une liste peut néanmoins être incomplète par rapport au total annoncé.</p>
+        <p>Les vidéos ne démarrent pas automatiquement à l’ouverture. Après Lecture, elles s’enchaînent puis rebouclent dans cette même rubrique, sans passer à une autre collection. Si TikTok limite les lectures après l’erreur 2005, le fil s’arrête sans nouvel essai dans la session en cours. À la prochaine ouverture, le lecteur attendra de nouveau ton appui sur Lecture.</p>
+      </details>
     </section>
   </main>
   <script src="./fflate.min.js" defer></script>

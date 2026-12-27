@@ -561,6 +561,7 @@
   const importPanel = $('#ttImportSummary');
   const groupsRoot = $('#ttGroups');
   const collectionRoot = $('#ttCollections');
+  const libraryTabs = $('#ttLibraryTabs');
   const PAGE_SIZE = 100;
   const currentPages = Object.create(null);
   const displayError = message => { status.textContent = message; status.className = 'status error'; };
@@ -571,6 +572,7 @@
   let continuousFeed = null;
   let feedSequence = 0;
   let preferredMuted = true;
+  let selectedGroup = 'video-like';
 
   function stopContinuousFeed() {
     feedSequence++;
@@ -666,6 +668,9 @@
     const toolbar = document.createElement('div'); toolbar.className = 'tiktok-controls-toolbar';
     const play = document.createElement('button'); play.type = 'button'; play.textContent = 'Lecture';
     play.setAttribute('aria-label', `Lecture — ${group.label}`);
+    const centralPlay = document.createElement('button'); centralPlay.type = 'button'; centralPlay.className = 'tiktok-central-play';
+    centralPlay.textContent = '▶'; centralPlay.setAttribute('aria-label', `Démarrer la vidéo — ${group.label}`);
+    centralPlay.addEventListener('click', () => play.click()); placeholder.prepend(centralPlay);
     const mute = document.createElement('button'); mute.type = 'button'; mute.textContent = 'Couper le son';
     mute.setAttribute('aria-label', 'Couper le son'); mute.disabled = true;
     const fullscreen = document.createElement('button'); fullscreen.type = 'button'; fullscreen.textContent = 'Plein écran';
@@ -896,6 +901,7 @@
     const verifiedSections = [];
     for (const collection of collections) {
       const item = document.createElement('li');
+      item.dataset.collectionType = `collection:${collection.name}`;
       const name = document.createElement('strong'); name.textContent = collection.name;
       const note = document.createElement('span'); note.textContent = 'Contenu non fourni dans l’archive';
       item.append(name, note); list.append(item);
@@ -906,6 +912,7 @@
           api.readPage(window.__ttDb, group.type, 1, 1, IDBKeyRange),
         ]);
         if (count > 0) {
+          item.dataset.hasMembers = 'true';
           const expected = firstPage[0]?.expectedCount || 0;
           const missing = Math.max(0, expected - count);
           const section = buildGroupCard(group, collectionRoot);
@@ -916,6 +923,40 @@
     }
     collectionRoot.prepend(list);
     await Promise.all(verifiedSections.map(([group, section]) => refreshGroup(group, section)));
+  }
+
+  function selectLibraryGroup(type) {
+    if (type !== selectedGroup) {
+      stopContinuousFeed();
+      if (activePlayerCleanup) activePlayerCleanup('Lecture arrêtée : une autre rubrique a été choisie.');
+    }
+    selectedGroup = type;
+    const isCollection = type.startsWith('collection:');
+    groupsRoot.hidden = isCollection;
+    collectionRoot.hidden = !isCollection;
+    for (const section of groupsRoot.querySelectorAll('.group-card')) section.hidden = section.dataset.group !== type;
+    for (const section of collectionRoot.querySelectorAll('.group-card')) section.hidden = section.dataset.group !== type;
+    for (const item of collectionRoot.querySelectorAll('.collection-list li')) {
+      item.hidden = item.dataset.collectionType !== type || item.dataset.hasMembers === 'true';
+    }
+    const collectionList = collectionRoot.querySelector('.collection-list');
+    if (collectionList) collectionList.hidden = ![...collectionList.children].some(item => !item.hidden);
+    for (const button of libraryTabs.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.group === type));
+    }
+  }
+
+  function renderLibraryTabs(collections) {
+    libraryTabs.replaceChildren();
+    const choices = [...api.GROUPS.map(({ type, label }) => ({ type, label })),
+      ...collections.map(collection => ({ type: `collection:${collection.name}`, label: collection.name }))];
+    for (const choice of choices) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.group = choice.type; button.textContent = choice.label;
+      button.addEventListener('click', () => selectLibraryGroup(choice.type));
+      libraryTabs.append(button);
+    }
+    selectLibraryGroup(choices.some(choice => choice.type === selectedGroup) ? selectedGroup : choices[0].type);
   }
 
   async function prepareVideoFeed() {
@@ -937,7 +978,9 @@
     const sections = new Map();
     for (const group of api.GROUPS) sections.set(group.type, buildGroupCard(group));
     await Promise.all(api.GROUPS.map(group => refreshGroup(group, sections.get(group.type))));
-    await renderCollections(await api.readCollections(db));
+    const collections = await api.readCollections(db);
+    await renderCollections(collections);
+    renderLibraryTabs(collections);
     $('#ttLibrary').hidden = false;
     document.documentElement.classList.add('tt-has-library');
     await prepareVideoFeed();
