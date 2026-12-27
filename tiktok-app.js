@@ -154,7 +154,7 @@
     const url = new URL(`https://www.tiktok.com/player/v1/${videoId}`);
     url.searchParams.set('music_info', '1');
     url.searchParams.set('description', '1');
-    url.searchParams.set('autoplay', '1');
+    url.searchParams.set('autoplay', '0');
     url.searchParams.set('loop', '0');
     url.searchParams.set('controls', '0');
     return url.href;
@@ -755,7 +755,7 @@
         }
         if (data.type === 'onStateChange' && data.value === 1) {
           clearTimeout(timer); playing = true; wantPlay = false; reload.hidden = true;
-          playerStatus.textContent = 'Lecture en cours dans la vidéothèque — enchaînement automatique activé.'; updatePlay();
+          playerStatus.textContent = 'Lecture en cours dans la vidéothèque — enchaînement activé.'; updatePlay();
         } else if (data.type === 'onStateChange' && data.value === 2) {
           playing = false; wantPlay = false; playerStatus.textContent = 'Vidéo en pause.'; updatePlay();
         } else if (data.type === 'onStateChange' && data.value === 3) {
@@ -775,7 +775,7 @@
           const code = data.value && data.value.errorCode;
           if (code === 3002) {
             playerReady = true; reload.hidden = true; updateControls();
-            playerStatus.textContent = 'Le navigateur a bloqué le démarrage automatique. Appuie une fois sur Lecture pour lancer le fil.';
+            playerStatus.textContent = 'Le navigateur a bloqué la lecture. Appuie sur Lecture pour reprendre.';
           } else {
             stopContinuousFeed();
             playerReady = false; reload.hidden = false; updateControls();
@@ -789,7 +789,7 @@
       timer = setTimeout(() => {
         if (frame === loadedFrame && frame.isConnected && !playing) {
           reload.hidden = false;
-          playerStatus.textContent = 'Si le navigateur bloque l’autoplay, appuie sur Lecture une fois ou recharge la vidéo.';
+          playerStatus.textContent = 'Si la lecture ne démarre pas, appuie sur Lecture ou recharge la vidéo.';
         }
       }, 12000);
     };
@@ -904,7 +904,7 @@
     await Promise.all(verifiedSections.map(([group, section]) => refreshGroup(group, section)));
   }
 
-  async function prepareAndStartVideoFeed() {
+  async function prepareVideoFeed() {
     videoFeedGroups = [];
     const sections = [...groupsRoot.querySelectorAll('.group-card'), ...collectionRoot.querySelectorAll('.group-card')];
     for (const section of sections) {
@@ -913,14 +913,6 @@
       const total = await api.countGroup(window.__ttDb, group.type, IDBKeyRange);
       if (total > 0) videoFeedGroups.push({ group, section, total, pageSize: 10 });
     }
-    if (!videoFeedGroups.length) return;
-    const first = videoFeedGroups[0];
-    currentPages[first.group.type] = 1;
-    if (!first.section._elements.list.children.length) await refreshGroup(first.group, first.section, { preserveFeed: true });
-    const firstItem = first.section._elements.list.children[0];
-    if (!firstItem || typeof firstItem._startPlayback !== 'function') return;
-    startContinuousFeed(first.group.type, 0);
-    firstItem._startPlayback(true);
   }
 
   async function renderDatabase(db) {
@@ -934,7 +926,7 @@
     await renderCollections(await api.readCollections(db));
     $('#ttLibrary').hidden = false;
     document.documentElement.classList.add('tt-has-library');
-    await prepareAndStartVideoFeed();
+    await prepareVideoFeed();
   }
 
   function readBootstrapTransfer() {
