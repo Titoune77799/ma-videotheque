@@ -84,9 +84,14 @@ with sync_playwright() as playwright:
     assert frame_locator.locator('[data-group="video-favorite"] .group-total').inner_text() == '1 entrée'
     collection = frame_locator.locator('[data-group="collection:Collection exemple"]')
     assert '1 vidéo vérifiée' in collection.locator('.group-total').inner_text()
-    assert '2 attendues' in collection.locator('.group-total').inner_text()
-    assert frame_locator.get_by_text('Collection sans contenu').is_visible()
-    assert frame_locator.get_by_text('Contenu non fourni dans l’archive').is_visible()
+    assert '1 élément non importé sur 2 annoncés' in collection.locator('.group-total').inner_text()
+    empty_tab = frame_locator.locator('#ttLibraryTabs').get_by_role('button', name='Collection sans contenu', exact=True)
+    assert empty_tab.is_visible()
+    empty_tab.click()
+    empty_collection = frame_locator.locator('#ttCollections .collection-list li[data-collection-type="collection:Collection sans contenu"]')
+    assert empty_collection.is_visible()
+    assert empty_collection.locator('span').inner_text() == 'Contenu non fourni dans l’archive'
+    frame_locator.locator('#ttLibraryTabs').get_by_role('button', name='J’aime vidéo', exact=True).click()
     like = frame_locator.locator('[data-group="video-like"]')
     favorite = frame_locator.locator('[data-group="video-favorite"]')
     like_first = like.locator('li').first
@@ -129,7 +134,7 @@ with sync_playwright() as playwright:
     like_first.get_by_role('button', name='Lecture — J’aime vidéo').click()
     like.get_by_text('Lecture en cours dans la vidéothèque — enchaînement activé.').wait_for()
 
-    # La fin de chaque vidéo avance la file et franchit la limite entre les pages.
+    # La fin de chaque vidéo avance dans la rubrique choisie et franchit la limite entre les pages.
     for video_id in range(1001, 1011):
         current_player = frame_locator.frame_locator(f'iframe[src*="/player/v1/{video_id}?"]')
         current_player.locator('body').evaluate("() => parent.postMessage({'x-tiktok-player':true,type:'onStateChange',value:0}, '*')")
@@ -138,31 +143,40 @@ with sync_playwright() as playwright:
     assert len(player_requests) == 11
     frame_locator.frame_locator('iframe[src*="/player/v1/1011"]').locator('body').evaluate(
         "() => parent.postMessage({'x-tiktok-player':true,type:'onStateChange',value:0}, '*')")
+    like.locator('iframe[src*="/player/v1/1001?"]').wait_for()
+    assert len(player_requests) == 12, 'la rubrique J’aime reboucle sur sa première vidéo'
+    frame_locator.locator('#ttLibraryTabs').get_by_role('button', name='Favoris vidéo', exact=True).click()
+    favorite.get_by_role('button', name='Lecture — Favoris vidéo').click()
     favorite.get_by_text('TikTok limite temporairement les lectures. Le fil s’arrête sans nouvel essai automatique.').wait_for()
     assert '/player/v1/2002?' in favorite.locator('iframe').get_attribute('src')
-    assert len(player_requests) == 12
+    assert len(player_requests) == 13
     page.wait_for_timeout(250)
-    assert len(player_requests) == 12, 'aucune nouvelle requête ne doit suivre automatiquement l’erreur 2005'
+    assert len(player_requests) == 13, 'aucune nouvelle requête ne doit suivre automatiquement l’erreur 2005'
     favorite.get_by_role('button', name='Recharger la vidéo').click()
     favorite.get_by_text('TikTok limite temporairement les lectures. Le fil s’arrête sans nouvel essai automatique.').wait_for()
-    assert len(player_requests) == 13, 'une seule nouvelle requête après l’action manuelle'
+    assert len(player_requests) == 14, 'une seule nouvelle requête après l’action manuelle'
 
-    # Une collection réelle garde sa rubrique; la fin du dernier groupe boucle sur les J’aime.
+    # Une collection réelle garde sa rubrique et reboucle sur son propre contenu.
+    frame_locator.locator('#ttLibraryTabs').get_by_role('button', name='Collection exemple', exact=True).click()
     collection.get_by_role('button', name='Lecture — Collection exemple').click()
     assert favorite.locator('iframe').count() == 0
     assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 1
     assert '/player/v1/3003?' in collection.locator('iframe').get_attribute('src')
     collection.get_by_text('Lecture en cours dans la vidéothèque — enchaînement activé.').wait_for()
-    assert len(player_requests) == 14
+    assert len(player_requests) == 15
     frame_locator.frame_locator('iframe[src*="/player/v1/3003"]').locator('body').evaluate(
         "() => parent.postMessage({'x-tiktok-player':true,type:'onStateChange',value:0}, '*')")
+    collection.locator('iframe[src*="/player/v1/3003?"]').wait_for()
+    assert len(player_requests) == 16, 'la collection reboucle sur sa vidéo'
+    frame_locator.locator('#ttLibraryTabs').get_by_role('button', name='J’aime vidéo', exact=True).click()
+    like.locator('li').first.get_by_role('button', name='Lecture — J’aime vidéo').click()
     like.locator('iframe[src*="/player/v1/1001?"]').wait_for()
-    assert len(player_requests) == 15
+    assert len(player_requests) == 17
     frame_locator.frame_locator('iframe[src*="/player/v1/1001"]').locator('body').evaluate(
         "() => window.dispatchEvent(new MessageEvent('message', {data:{'x-tiktok-player':true,type:'test-error-2005'}}))")
     like.get_by_text('TikTok limite temporairement les lectures. Le fil s’arrête sans nouvel essai automatique.').wait_for()
     page.wait_for_timeout(250)
-    assert len(player_requests) == 15, 'aucune relance automatique après 2005'
+    assert len(player_requests) == 17, 'aucune relance automatique après 2005'
 
     assert len(context.pages) == 1
     assert page.url.endswith('/#tiktokLibraryView')
@@ -176,15 +190,15 @@ with sync_playwright() as playwright:
     frame_locator.locator('#ttLibrary').wait_for(state='visible')
     assert frame_locator.locator('[data-group="video-like"] .group-total').inner_text() == '11 entrées'
     assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 0
-    assert len(player_requests) == 15, 'la réouverture ne doit pas démarrer automatiquement'
+    assert len(player_requests) == 17, 'la réouverture ne doit pas démarrer automatiquement'
     frame_locator.locator('[data-group="video-like"] li').first.get_by_role('button', name='Lecture — J’aime vidéo').click()
     frame_locator.locator('iframe[src*="/player/v1/1001?"]').wait_for()
-    assert len(player_requests) == 16, 'un appui manuel doit lancer le lecteur après réouverture'
+    assert len(player_requests) == 18, 'un appui manuel doit lancer le lecteur après réouverture'
     page.reload(wait_until='domcontentloaded')
     frame_locator.locator('#ttLibrary').wait_for(state='visible')
     assert page.locator('#tiktokLibraryView').is_visible()
     assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 0
-    assert len(player_requests) == 16, 'le rechargement ne doit pas démarrer automatiquement'
+    assert len(player_requests) == 18, 'le rechargement ne doit pas démarrer automatiquement'
     page.go_back(wait_until='domcontentloaded')
     assert page.locator('#libraryHomeView').is_visible()
     assert page.locator('#tiktokLibraryView').is_hidden()
@@ -192,7 +206,7 @@ with sync_playwright() as playwright:
     frame_locator.locator('#ttLibrary').wait_for(state='visible')
     assert page.locator('#tiktokLibraryView').is_visible()
     assert frame_locator.locator('#ttGroups iframe, #ttCollections iframe').count() == 0
-    assert len(player_requests) == 16, 'le retour avant ne doit pas démarrer automatiquement'
+    assert len(player_requests) == 18, 'le retour avant ne doit pas démarrer automatiquement'
     assert page.evaluate("localStorage.getItem('youtube-test-sentinel')") == 'non modifié'
     assert not errors, errors
     browser.close()

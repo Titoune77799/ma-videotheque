@@ -150,6 +150,43 @@ test('la fusion déduplique par type + ID, compte les entrées d’origine et ne
   assert.equal(second.itemsToAdd.length, 0);
 });
 
+test('découpe la collection en lots de 100 et reprend sans doublonner ni perdre son association', () => {
+  const payload = samplePayload({
+    'Like List': { ItemFavoriteList: [] },
+    'Favorite Videos': { FavoriteVideoList: [] },
+    'Favorite Sounds': { FavoriteSoundList: [] },
+    'Favorite Effects': { FavoriteEffectsList: [] },
+  });
+  const videos = Array.from({ length: 205 }, (_, index) => {
+    const id = String(10000 + index);
+    return { id, link: `https://www.tiktok.com/@synthetic_creator/video/${id}` };
+  });
+  payload.verifiedCollections = [sampleVerifiedCollection({ expectedCount: 210, excludedPhotos: 32, videos })];
+  const normalized = app.normalizePayload(payload);
+  const batches = app.splitNormalized(normalized, 100);
+  assert.deepEqual(batches.map(batch => batch.rows.length), [100, 100, 5]);
+  assert.deepEqual(batches.map(batch => batch.verifiedCollections[0].videos.length), [100, 100, 5]);
+  assert.equal(normalized.verifiedCollections[0].excludedPhotos, 32);
+  assert.equal(batches[0].rows[0].excludedPhotos, 32);
+  assert.equal(batches[0].collections.length, 1);
+  assert.equal(batches[1].collections.length + batches[2].collections.length, 0);
+
+  const keys = [];
+  const collectionIds = [];
+  for (const batch of batches) {
+    const plan = app.planIngest(keys, collectionIds, batch);
+    keys.push(...plan.itemsToAdd.map(item => item.key));
+    collectionIds.push(...plan.collectionsToAdd.map(item => item.id));
+  }
+  assert.equal(keys.length, 205);
+  assert.equal(new Set(keys).size, 205);
+  assert.deepEqual(collectionIds, ['Collection <literal> & name']);
+  const resumed = batches.map(batch => app.planIngest(keys, collectionIds, batch));
+  assert.equal(resumed.reduce((sum, plan) => sum + plan.stats.collectionMembers['Collection <literal> & name'].added, 0), 0);
+  assert.equal(resumed.reduce((sum, plan) => sum + plan.stats.collectionMembers['Collection <literal> & name'].duplicates, 0), 205);
+  assert.throws(() => app.splitNormalized(normalized, 101), /Découpage TikTok par lots invalide/);
+});
+
 test('les membres restent séparés des favoris et leur réimportation est idempotente, sans remplacer les clés existantes', () => {
   const payload = samplePayload();
   payload.verifiedCollections = [sampleVerifiedCollection()];
@@ -174,8 +211,8 @@ test('les membres restent séparés des favoris et leur réimportation est idemp
   assert.match(js, /const missing = Math\.max\(0, expected - total\)/);
   assert.match(js, /const missing = Math\.max\(0, item\.expectedCount - item\.originals\)/);
   assert.match(js, /api\.readPage\(window\.__ttDb, group\.type, 1, 1, IDBKeyRange\)/);
-  assert.match(js, /elements\.total\.textContent = `.*missing\.toLocaleString\('fr-FR'\).*expected\.toLocaleString\('fr-FR'\).*annoncées/);
-  assert.match(js, /item\.querySelector\('span'\)\.textContent = `.*missing\.toLocaleString\('fr-FR'\).*expected\.toLocaleString\('fr-FR'\).*annoncées/);
+  assert.match(js, /elements\.total\.textContent = `.*missing\.toLocaleString\('fr-FR'\).*expected\.toLocaleString\('fr-FR'\).*annoncés/);
+  assert.match(js, /item\.querySelector\('span'\)\.textContent = `.*missing\.toLocaleString\('fr-FR'\).*expected\.toLocaleString\('fr-FR'\).*annoncés/);
   assert.match(html, /noms seuls ou des membres vérifiés/);
   assert.match(html, /liste peut néanmoins être incomplète/);
   assert.match(html, /ne démarrent pas automatiquement à l’ouverture/);

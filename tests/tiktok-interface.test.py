@@ -61,7 +61,7 @@ try:
         tabs.get_by_role('button', name='Collection exemple', exact=True).click()
         assert collection.is_visible() and not like.is_visible()
         assert '2 vidéos vérifiées' in collection.locator('.group-total').inner_text()
-        assert '1 manquante sur 3 annoncées' in collection.locator('.group-total').inner_text()
+        assert '1 élément non importé sur 3 annoncés' in collection.locator('.group-total').inner_text()
         assert tabs.get_by_role('button', name='Collection exemple', exact=True).get_attribute('aria-pressed') == 'true'
         assert not requests
         collection.locator('li').first.get_by_role('button', name='Démarrer la vidéo — Collection exemple').click()

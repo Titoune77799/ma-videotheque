@@ -226,11 +226,15 @@
       const archivedNames = new Set(collections.map(collection => collection.name));
       const seenNames = new Set();
       for (const entry of payload.verifiedCollections) {
-        if (!hasExactKeys(entry, ['name', 'sourceUrl', 'expectedCount', 'videos']) ||
+        if (!hasExactKeys(entry, ['name', 'sourceUrl', 'expectedCount', 'videos'], ['excludedPhotos']) ||
             typeof entry.name !== 'string' || entry.name.length > 500 || CONTROL.test(entry.name) ||
             !Number.isSafeInteger(entry.expectedCount) || entry.expectedCount < 0 || entry.expectedCount > MAX_ROWS_PER_LIST ||
             !Array.isArray(entry.videos) || entry.videos.length > MAX_ROWS_PER_LIST) {
           throw new Error('Une collection vérifiée ne passe pas la validation stricte.');
+        }
+        const excludedPhotos = entry.excludedPhotos === undefined ? 0 : entry.excludedPhotos;
+        if (!Number.isSafeInteger(excludedPhotos) || excludedPhotos < 0 || excludedPhotos > entry.expectedCount) {
+          throw new Error('Le nombre de publications photo exclues est invalide.');
         }
         if (!archivedNames.has(entry.name)) throw new Error('Le nom de collection vérifiée ne correspond à aucun nom de l’archive.');
         if (seenNames.has(entry.name)) throw new Error('Une collection vérifiée apparaît plusieurs fois.');
@@ -248,11 +252,11 @@
           videoIds.add(parsed.id);
           videos.push(parsed);
           rows.push({ type, id: parsed.id, link: parsed.link, sourceDate: '', collectionName: entry.name,
-            sourceUrl: entry.sourceUrl, expectedCount: entry.expectedCount, sourceOrder: videos.length - 1 });
+            sourceUrl: entry.sourceUrl, expectedCount: entry.expectedCount, excludedPhotos, sourceOrder: videos.length - 1 });
         }
         seenNames.add(entry.name);
         verifiedCollections.push({ name: entry.name, type, sourceUrl: entry.sourceUrl,
-          expectedCount: entry.expectedCount, videos, sourceUsername: source.username });
+          expectedCount: entry.expectedCount, excludedPhotos, videos, sourceUsername: source.username });
       }
     }
 
@@ -277,7 +281,7 @@
     stats.verifiedCollections = Object.create(null);
     for (const collection of verifiedCollections) {
       stats.verifiedCollections[collection.name] = { originals: collection.videos.length, duplicatesInSource: 0,
-        expectedCount: collection.expectedCount };
+        expectedCount: collection.expectedCount, excludedPhotos: collection.excludedPhotos || 0 };
     }
     return { rows, collections, verifiedCollections, stats };
   }
@@ -325,7 +329,7 @@
     for (const group of GROUPS) stats.groups[group.type] = { originals: normalized.stats[group.type].originals, added: 0, duplicates: 0 };
     for (const collection of normalized.verifiedCollections) {
       stats.collectionMembers[collection.name] = { originals: collection.videos.length, added: 0, duplicates: 0,
-        expectedCount: collection.expectedCount };
+        expectedCount: collection.expectedCount, excludedPhotos: collection.excludedPhotos || 0 };
     }
     const itemsToAdd = [];
     for (const row of normalized.rows) {
@@ -509,6 +513,61 @@
     return result;
   }
 
+  function splitNormalized(normalized, batchSize = 100) {
+    if (!normalized || !Array.isArray(normalized.rows) || !Array.isArray(normalized.collections) ||
+        !Array.isArray(normalized.verifiedCollections) || !normalized.stats || !normalized.stats.collection ||
+        !Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 100) {
+      throw new Error('Découpage TikTok par lots invalide.');
+    }
+    const totalBatches = Math.max(1, Math.ceil(normalized.rows.length / batchSize));
+    const batches = [];
+    for (let index = 0; index < totalBatches; index++) {
+      const rows = normalized.rows.slice(index * batchSize, (index + 1) * batchSize);
+      const verifiedCollections = normalized.verifiedCollections.map(collection => {
+        const ids = new Set(rows.filter(row => row.type === collection.type).map(row => row.id));
+        return { ...collection, videos: collection.videos.filter(video => ids.has(video.id)) };
+      }).filter(collection => collection.videos.length > 0 || normalized.rows.length === 0);
+      const stats = { collection: { originals: index === 0 ? normalized.stats.collection.originals : 0, duplicatesInSource: 0 },
+        verifiedCollections: Object.create(null) };
+      for (const group of GROUPS) {
+        stats[group.type] = { originals: rows.filter(row => row.type === group.type).length, duplicatesInSource: 0 };
+      }
+      for (const collection of verifiedCollections) {
+        stats.verifiedCollections[collection.name] = { originals: collection.videos.length, duplicatesInSource: 0,
+          expectedCount: collection.expectedCount, excludedPhotos: collection.excludedPhotos || 0 };
+      }
+      batches.push({ rows, collections: index === 0 ? normalized.collections : [], verifiedCollections, stats });
+    }
+    return batches;
+  }
+
+  async function ingestBatched(db, normalized, batchSize = 100, onProgress) {
+    const batches = splitNormalized(normalized, batchSize);
+    const result = { groups: Object.create(null), collections: { originals: 0, added: 0, duplicates: 0 },
+      collectionMembers: Object.create(null), batchSize, batches: batches.length };
+    for (const group of GROUPS) result.groups[group.type] = { originals: 0, added: 0, duplicates: 0 };
+    for (const collection of normalized.verifiedCollections) {
+      result.collectionMembers[collection.name] = { originals: 0, added: 0, duplicates: 0,
+        expectedCount: collection.expectedCount, excludedPhotos: collection.excludedPhotos || 0 };
+    }
+    let completedRows = 0;
+    for (let index = 0; index < batches.length; index++) {
+      const part = await ingest(db, batches[index]);
+      for (const group of GROUPS) {
+        for (const key of ['originals', 'added', 'duplicates']) result.groups[group.type][key] += part.groups[group.type][key];
+      }
+      for (const key of ['originals', 'added', 'duplicates']) result.collections[key] += part.collections[key];
+      for (const [name, stats] of Object.entries(part.collectionMembers)) {
+        const target = result.collectionMembers[name];
+        for (const key of ['originals', 'added', 'duplicates']) target[key] += stats[key];
+      }
+      completedRows += batches[index].rows.length;
+      if (typeof onProgress === 'function') onProgress({ batch: index + 1, totalBatches: batches.length,
+        completedRows, totalRows: normalized.rows.length });
+    }
+    return result;
+  }
+
   function rangeForType(type, idbKeyRange) {
     return idbKeyRange.bound([type, 0], [type, Number.MAX_SAFE_INTEGER]);
   }
@@ -546,7 +605,7 @@
     DB_NAME, DB_VERSION, MAX_TRANSFER_BYTES, MAX_DECOMPRESSED_BYTES, MAX_ROWS_PER_LIST,
     GROUPS, COLLECTION_SECTION, COLLECTION_LIST,
     decodeBase64, parseTransferFragment, scrubTransferFragment, processHashTransfer, parseTikTokUrl, parseCollectionSourceUrl, parseCollectionVideo, buildTikTokEmbedUrl, normalizePayload, planIngest, nextFeedPositionWithinGroup, decryptEnvelope,
-    fetchEnvelope, openDatabase, openExistingDatabase, ingest, countGroup, readPage, readCollections,
+    fetchEnvelope, openDatabase, openExistingDatabase, ingest, splitNormalized, ingestBatched, countGroup, readPage, readCollections,
   });
 });
 
@@ -854,7 +913,10 @@
       if (group.isCollection) {
         const expected = rows.length ? rows[0].expectedCount : 0;
         const missing = Math.max(0, expected - total);
-        elements.total.textContent = `${total.toLocaleString('fr-FR')} vidéo${total > 1 ? 's vérifiées' : ' vérifiée'} — ${missing.toLocaleString('fr-FR')} manquante${missing > 1 ? 's' : ''} sur ${expected.toLocaleString('fr-FR')} annoncées.`;
+        const excludedPhotos = rows.length ? rows[0].excludedPhotos || 0 : 0;
+        const missingLabel = missing === 1 ? 'élément non importé' : 'éléments non importés';
+        const photoNote = excludedPhotos ? ` ; ${excludedPhotos.toLocaleString('fr-FR')} photos exclues` : '';
+        elements.total.textContent = `${total.toLocaleString('fr-FR')} vidéo${total > 1 ? 's vérifiées' : ' vérifiée'} — ${missing.toLocaleString('fr-FR')} ${missingLabel} sur ${expected.toLocaleString('fr-FR')} annoncés${photoNote}.`;
       } else {
         elements.total.textContent = `${total.toLocaleString('fr-FR')} entrée${total > 1 ? 's' : ''}`;
       }
@@ -872,7 +934,7 @@
     const intro = document.createElement('p');
     const originals = Object.values(result.groups).reduce((sum, item) => sum + item.originals, 0) + result.collections.originals;
     const duplicates = Object.values(result.groups).reduce((sum, item) => sum + item.duplicates, 0) + result.collections.duplicates;
-    intro.textContent = `Import terminé : ${originals.toLocaleString('fr-FR')} entrées d’origine examinées, ${duplicates.toLocaleString('fr-FR')} doublon${duplicates > 1 ? 's' : ''} ignoré${duplicates > 1 ? 's' : ''}. Les doublons déjà présents n’ont pas été remplacés.`;
+    intro.textContent = `Import terminé en ${result.batches} lots de 100 au maximum : ${originals.toLocaleString('fr-FR')} entrées d’origine examinées, ${duplicates.toLocaleString('fr-FR')} doublon${duplicates > 1 ? 's' : ''} ignoré${duplicates > 1 ? 's' : ''}. Les doublons déjà présents n’ont pas été remplacés.`;
     importPanel.append(intro);
     for (const group of api.GROUPS) {
       const item = result.groups[group.type];
@@ -886,7 +948,9 @@
     for (const [name, item] of Object.entries(result.collectionMembers || {})) {
       const line = document.createElement('p');
       const missing = Math.max(0, item.expectedCount - item.originals);
-      line.textContent = `${name} — vidéos vérifiées : ${item.originals.toLocaleString('fr-FR')} ; ${missing.toLocaleString('fr-FR')} manquantes sur ${item.expectedCount.toLocaleString('fr-FR')} annoncées ; ajoutées : ${item.added.toLocaleString('fr-FR')} ; doublons ignorés : ${item.duplicates.toLocaleString('fr-FR')}.`;
+      const missingLabel = missing === 1 ? 'élément non importé' : 'éléments non importés';
+      const photoNote = item.excludedPhotos ? ` ; ${item.excludedPhotos.toLocaleString('fr-FR')} photos exclues` : '';
+      line.textContent = `${name} — vidéos vérifiées : ${item.originals.toLocaleString('fr-FR')} ; ${missing.toLocaleString('fr-FR')} ${missingLabel} sur ${item.expectedCount.toLocaleString('fr-FR')} annoncés${photoNote} ; ajoutées : ${item.added.toLocaleString('fr-FR')} ; doublons ignorés : ${item.duplicates.toLocaleString('fr-FR')}.`;
       importPanel.append(line);
     }
     importPanel.hidden = false;
@@ -915,9 +979,12 @@
           item.dataset.hasMembers = 'true';
           const expected = firstPage[0]?.expectedCount || 0;
           const missing = Math.max(0, expected - count);
+          const excludedPhotos = firstPage[0]?.excludedPhotos || 0;
+          const missingLabel = missing === 1 ? 'élément non importé' : 'éléments non importés';
+          const photoNote = excludedPhotos ? ` ; ${excludedPhotos.toLocaleString('fr-FR')} photos exclues` : '';
           const section = buildGroupCard(group, collectionRoot);
           verifiedSections.push([group, section]);
-          item.querySelector('span').textContent = `${count.toLocaleString('fr-FR')} vidéo${count > 1 ? 's vérifiées' : ' vérifiée'} — ${missing.toLocaleString('fr-FR')} manquante${missing > 1 ? 's' : ''} sur ${expected.toLocaleString('fr-FR')} annoncées`;
+          item.querySelector('span').textContent = `${count.toLocaleString('fr-FR')} vidéo${count > 1 ? 's vérifiées' : ' vérifiée'} — ${missing.toLocaleString('fr-FR')} ${missingLabel} sur ${expected.toLocaleString('fr-FR')} annoncés${photoNote}`;
         }
       } catch {}
     }
@@ -1016,15 +1083,26 @@
     }
 
     let db;
+    let committedRows = 0;
     try {
       db = await api.openDatabase(window.indexedDB);
-      const result = await api.ingest(db, validated);
+      const result = await api.ingestBatched(db, validated, 100, progress => {
+        committedRows = progress.completedRows;
+        status.textContent = `Import par lots de 100 : lot ${progress.batch} sur ${progress.totalBatches}.`;
+        details.textContent = `${progress.completedRows.toLocaleString('fr-FR')} entrée${progress.completedRows > 1 ? 's' : ''} validée${progress.completedRows > 1 ? 's' : ''} sur ${progress.totalRows.toLocaleString('fr-FR')} dans la bibliothèque locale de cet appareil.`;
+      });
       showImportSummary(result);
       displayOk('Archive TikTok validée et ajoutée à la base TikTok séparée de cet appareil.');
       await renderDatabase(db);
     } catch (error) {
-      if (db) db.close();
-      displayError(error.message || 'Import interrompu ; aucune modification partielle conservée.');
+      const resumeNote = committedRows
+        ? ` ${committedRows.toLocaleString('fr-FR')} entrées des lots terminés restent enregistrées. Rouvre le même lien pour reprendre ; les doublons seront ignorés.`
+        : ' Aucun lot terminé n’a été confirmé.';
+      displayError(`${error.message || 'Import interrompu.'}${resumeNote}`);
+      if (db) {
+        try { await renderDatabase(db); } catch {}
+        db.close();
+      }
     }
     busy = false;
     $('#ttPasteSubmit').disabled = false;
